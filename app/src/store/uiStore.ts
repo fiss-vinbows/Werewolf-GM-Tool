@@ -8,6 +8,9 @@ export type ThemeMode = 'system' | 'light' | 'dark'
 type UiStore = {
   theme: ThemeMode
   setTheme: (theme: ThemeMode) => void
+  // 開発用：音声入力の試作（段階1）のタブを表示するか。
+  showVoiceLab: boolean
+  setShowVoiceLab: (show: boolean) => void
 }
 
 export const useUiStore = create<UiStore>()(
@@ -15,6 +18,8 @@ export const useUiStore = create<UiStore>()(
     (set) => ({
       theme: 'system',
       setTheme: (theme) => set({ theme }),
+      showVoiceLab: false,
+      setShowVoiceLab: (showVoiceLab) => set({ showVoiceLab }),
     }),
     { name: 'wolf-gm-tool-ui' },
   ),

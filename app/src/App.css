@@ -867,3 +867,10 @@ button {
   color: white !important;
   border-color: #6a5acd !important;
 }
+
+/* 音声入力の試作：発言者ボタン（いま話している人） */
+.voice-speaker-buttons button.active {
+  background: #6a5acd;
+  color: white;
+  border-color: #6a5acd;
+}

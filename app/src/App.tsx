@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import { useGameStore } from './store/gameStore'
 import { PlayersScreen } from './components/PlayersScreen'
@@ -11,8 +11,12 @@ import { SaveScreen } from './components/SaveScreen'
 import { RosterScreen } from './components/RosterScreen'
 import { AiLogScreen } from './components/AiLogScreen'
 import { InfoScreen } from './components/InfoScreen'
+import { useUiStore } from './store/uiStore'
 
-type Tab = 'roster' | 'players' | 'config' | 'day' | 'vote' | 'night' | 'history' | 'ailog' | 'save' | 'info'
+// 音声入力の試作は大きな部品（音声モデルの実行環境）を使うため、タブを開いたときだけ読み込む。
+const VoiceLabScreen = lazy(() => import('./components/VoiceLabScreen').then((m) => ({ default: m.VoiceLabScreen })))
+
+type Tab = 'roster' | 'players' | 'config' | 'day' | 'vote' | 'night' | 'history' | 'ailog' | 'save' | 'info' | 'voice'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'roster', label: '参加者選出' },
@@ -31,6 +35,8 @@ function App() {
   const [tab, setTab] = useState<Tab>('players')
   const game = useGameStore((s) => s.game)
   const setPhase = useGameStore((s) => s.setPhase)
+  const showVoiceLab = useUiStore((s) => s.showVoiceLab)
+  const tabs = showVoiceLab ? [...TABS, { key: 'voice' as Tab, label: '音声（試作）' }] : TABS
 
   const aliveCount = game.players.filter((p) => p.alive).length
 
@@ -70,7 +76,7 @@ function App() {
         </div>
       </header>
       <nav className="tabs">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             className={tab === t.key ? 'active' : ''}
@@ -92,6 +98,11 @@ function App() {
         {tab === 'save' && <SaveScreen />}
         {tab === 'config' && <ConfigScreen />}
         {tab === 'info' && <InfoScreen />}
+        {tab === 'voice' && showVoiceLab && (
+          <Suspense fallback={<p className="hint">読み込み中…</p>}>
+            <VoiceLabScreen />
+          </Suspense>
+        )}
       </main>
     </div>
   )

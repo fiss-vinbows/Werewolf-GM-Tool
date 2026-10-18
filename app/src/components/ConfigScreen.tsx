@@ -23,6 +23,8 @@ export function ConfigScreen() {
   const setDayTimerMinutes = useGameStore((s) => s.setDayTimerMinutes)
   const theme = useUiStore((s) => s.theme)
   const setTheme = useUiStore((s) => s.setTheme)
+  const showVoiceLab = useUiStore((s) => s.showVoiceLab)
+  const setShowVoiceLab = useUiStore((s) => s.setShowVoiceLab)
   // window.confirm はインストール済みPWAの環境で動かないことがあるため、
   // 画面内の二段階確認（もう一度押すと実行）に置き換える。
   const [confirmingReset, setConfirmingReset] = useState(false)
@@ -124,6 +126,15 @@ export function ConfigScreen() {
             </label>
           ))}
         </div>
+      </section>
+
+      <section className="card">
+        <h2>開発用</h2>
+        <label className="row" style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <input type="checkbox" checked={showVoiceLab} onChange={(e) => setShowVoiceLab(e.target.checked)} />
+          音声入力の試作（声の聞き分けのテスト）のタブを表示する
+        </label>
+        <p className="hint">試作中の機能です。会議用マイクで声を登録し、発言者を声で聞き分けられるかを確かめます。</p>
       </section>
 
       <section className="card">
