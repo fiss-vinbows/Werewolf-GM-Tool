@@ -18,7 +18,8 @@
     "dist:zip": "npm run build:standalone && node scripts/make-zip.mjs",
     "build:wordpress": "tsc -b && vite build --mode wordpress",
     "dist:wordpress": "npm run build:wordpress && node scripts/make-wordpress-folder.mjs",
-    "sim": "vite-node src/sim/run.ts --"
+    "sim": "vite-node src/sim/run.ts --",
+    "replay": "vite-node src/replay/run.ts --"
   },
   "dependencies": {
     "react": "^19.2.8",
