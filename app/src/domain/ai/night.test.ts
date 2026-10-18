@@ -3,6 +3,7 @@ import { createInitialGameState } from '../factory'
 import type { GameState, NightRecord, PlayerId, RoleKey } from '../types'
 import { buildAiView } from './view'
 import { decideGuardTarget, decideSeerTarget, decideWolfAttack } from './night'
+import { DEFAULT_AI_PARAMS } from './params'
 
 const ROLES: RoleKey[] = ['wolf', 'wolf', 'wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager', 'villager', 'villager', 'villager', 'villager', 'villager']
 
@@ -88,5 +89,46 @@ describe('襲撃（5-4-2）', () => {
   it('確定役職者がいなければ得票の少ない人', () => {
     const g = setup('p1', 1)
     for (const r of rngs) expect(['p1', 'p2', 'p3']).not.toContain(decideWolfAttack(buildAiView(g, 'p1'), r).targetId)
+  })
+})
+
+describe('夜の行動の推理（night-rule-4）', () => {
+  function claimSeer(g: GameState, speakerId: PlayerId, targetId: PlayerId, result: 'wolf' | 'not-wolf') {
+    g.resultClaims.push({ id: `c${++n}`, eventOrder: n, coId: '', kind: 'seer', speakerId, targetId, targetDay: 1, announcedDay: g.day, result, recordedAt: '', retracted: false })
+  }
+
+  it('人狼AIは（設定で有効なとき）、仲間が騙っている予言者の対抗（本物）を襲撃する', () => {
+    const g = setup('p1', 2)
+    co(g, 'p5', 'seer') // 本物
+    co(g, 'p2', 'seer') // 仲間の人狼の騙り
+    const params = { ...DEFAULT_AI_PARAMS, attackLikelyTrue: true }
+    const targets = new Set(rngs.map((rng) => decideWolfAttack(buildAiView(g, 'p1'), rng, params).targetId))
+    expect([...targets]).toEqual(['p5'])
+    // 既定（暫定で無効）では、本物らしさで襲撃先を決めない。
+    const defaults = new Set(rngs.map((rng) => decideWolfAttack(buildAiView(g, 'p1'), rng).targetId))
+    expect(defaults.size).toBeGreaterThan(1)
+  })
+
+  it('狩人AIは、自分に黒を出した予言者CO者ではなく対抗を守る', () => {
+    const g = setup('p7', 2)
+    co(g, 'p5', 'seer') // 本物
+    co(g, 'p4', 'seer') // 狂人の騙り
+    claimSeer(g, 'p4', 'p7', 'wolf') // 狩人（自分）に黒 → p4は偽物
+    claimSeer(g, 'p5', 'p9', 'not-wolf')
+    const seerGuards = rngs.map((rng) => decideGuardTarget(buildAiView(g, 'p7'), null, rng)).filter((d) => d.mode === 'seer')
+    expect(seerGuards.length).toBeGreaterThan(0)
+    expect(new Set(seerGuards.map((d) => d.targetId))).toEqual(new Set(['p5']))
+  })
+
+  it('予言者AIは推理を使っても、死亡者・自分を占わず、候補を1人に偏らせない', () => {
+    const g = setup('p5', 2)
+    co(g, 'p5', 'seer')
+    // 襲撃死したp13は対象外。生存者の人狼確率はほぼ同じなので、どの人も選ばれうる。
+    kill(g, 'p13', 1)
+    const view = buildAiView(g, 'p5')
+    const picks = Array.from({ length: 40 }, (_, i) => decideSeerTarget(view, () => (i + 0.5) / 40).targetId)
+    expect(picks).not.toContain('p13')
+    expect(picks).not.toContain('p5')
+    expect(new Set(picks).size).toBeGreaterThan(3)
   })
 })

@@ -3,8 +3,10 @@ import type { PlayerId } from '../types'
 import { activeClaimants, confirmedWhites, lastDayFinalCounts, nameOf, singleCoHolders } from './analysis'
 import type { Rng } from './vote'
 import type { AiView } from './view'
+import { inferRoles, type Inference } from './inference'
+import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
-export const AI_NIGHT_POLICY_VERSION = 'night-rule-3'
+export const AI_NIGHT_POLICY_VERSION = 'night-rule-4'
 
 export type NightDecisionResult = { targetId: PlayerId; reasons: string[] }
 
@@ -22,6 +24,21 @@ function pickRandom(rng: Rng, ids: PlayerId[]): PlayerId {
   return ids[Math.min(ids.length - 1, Math.floor(rng() * ids.length))]
 }
 
+// 重みに比例してランダムに選ぶ。
+function weightedPick(rng: Rng, ids: PlayerId[], weight: (id: PlayerId) => number): PlayerId {
+  const ws = ids.map((id) => Math.max(weight(id), 1e-9))
+  let r = rng() * ws.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < ids.length; i++) {
+    r -= ws[i]
+    if (r < 0) return ids[i]
+  }
+  return ids[ids.length - 1]
+}
+
+const pct = (x: number | undefined) => `${Math.round((x ?? 0) * 100)}%`
+// 人狼陣営（人狼または狂人）である確率。
+const pEvil = (inf: Inference, id: PlayerId) => (inf.pWolf.get(id) ?? 0) + (inf.pMadman.get(id) ?? 0)
+
 // 直近の昼の最終得票数が最少（low）／最多（high）の人。同数ならランダム。
 function pickByVotes(view: AiView, rng: Rng, ids: PlayerId[], which: 'low' | 'high'): PlayerId {
   const counts = lastDayFinalCounts(view)
@@ -34,7 +51,9 @@ function pickByVotes(view: AiView, rng: Rng, ids: PlayerId[], which: 'low' | 'hi
 }
 
 // 予言対象の選択（方針C-3）。役職CO者と予言済みの人を除いてランダム。
-export function decideSeerTarget(view: AiView, rng: Rng = Math.random): NightDecisionResult {
+// 推理あり（night-rule-4）：通常候補のうち、人狼確率が50％に近い（白か黒かまだ分からない）人ほど選ばれやすくする。
+// 人狼らしさがほぼ決まっている人を占っても新しい情報が少ないため。
+export function decideSeerTarget(view: AiView, rng: Rng = Math.random, params: AiParams = DEFAULT_AI_PARAMS): NightDecisionResult {
   const reasons: string[] = []
   const others = aliveOthers(view)
   if (others.length === 0) throw new Error('予言可能な対象がいません')
@@ -42,6 +61,19 @@ export function decideSeerTarget(view: AiView, rng: Rng = Math.random): NightDec
   // 役職CO者に加え、自分で人狼・狂人を名乗った人も予言する必要が薄いので除外する（B-7、2026-10-04確定）。
   const coHolders = new Set([...SPECIAL_ROLES, 'wolf' as const, 'madman' as const].flatMap((r) => activeClaimants(view, r)))
   const normal = others.filter((id) => !seen.has(id) && !coHolders.has(id))
+  if (normal.length > 0 && params.inference) {
+    const inf = inferRoles(view, params)
+    const unknown = (id: PlayerId) => {
+      const p = inf.pWolf.get(id) ?? 0
+      return 4 * p * (1 - p) // 50％で最大1、0％・100％で0
+    }
+    const ranked = [...normal].sort((a, b) => unknown(b) - unknown(a))
+    reasons.push(`役職CO者・人狼CO者・狂人CO者・予言済みを除く${normal.length}人から、推理で白黒が分からない人を優先`)
+    reasons.push(`推理（人狼確率）: ${ranked.slice(0, 5).map((id) => `${nameOf(view, id)} ${pct(inf.pWolf.get(id))}`).join('、')}`)
+    const t = weightedPick(rng, normal, (id) => Math.pow(unknown(id), params.pickSharpness / 2))
+    reasons.push(`→ ${nameOf(view, t)}`)
+    return { targetId: t, reasons }
+  }
   if (normal.length > 0) {
     reasons.push(`役職CO者・人狼CO者・狂人CO者・予言済みを除く${normal.length}人からランダム`)
     const t = pickRandom(rng, normal)
@@ -62,8 +94,19 @@ export function decideSeerTarget(view: AiView, rng: Rng = Math.random): NightDec
 }
 
 // 狩人AIの護衛（5-4-1）。prevMode は前夜の自分の護衛方針（AI本人の記憶）。
-export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng: Rng = Math.random): GuardDecisionResult {
+// 推理あり（night-rule-4）：予言者・霊媒師の区分では本物らしい人を、その他・得票による選択では
+// 人狼陣営らしくない人を選びやすくする（偽物や人狼を守っても意味がないため）。
+export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng: Rng = Math.random, params: AiParams = DEFAULT_AI_PARAMS): GuardDecisionResult {
   const reasons: string[] = []
+  const inf = params.inference ? inferRoles(view, params) : null
+  // 人狼陣営らしくない人ほど選ばれやすい重み（推理なしなら均等）。
+  const villageLike = (id: PlayerId) => (inf ? Math.pow(Math.max(0, 1 - pEvil(inf, id)), params.pickSharpness) : 1)
+  // 得票で選ぶ場面でも、人狼陣営らしい人（50％以上）はできるだけ外す。
+  const notEvil = (ids: PlayerId[]) => {
+    if (!inf) return ids
+    const kept = ids.filter((id) => pEvil(inf, id) < 0.5)
+    return kept.length > 0 ? kept : ids
+  }
   const prev = [...view.ownGuardHistory].sort((a, b) => b.day - a.day)[0]
   const prevNight = prev && prev.day === view.day - 1 ? prev : undefined
   const legal = aliveOthers(view).filter((id) => id !== prevNight?.targetId)
@@ -76,11 +119,11 @@ export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng:
     if (holders.length > 0) return done(pickRandom(rng, holders), 'solid', '確定役職者を護衛')
     const whites = [...confirmedWhites(view).keys()].filter((id) => legal.includes(id))
     if (whites.length > 0) return done(pickRandom(rng, whites), 'solid', '確定白を護衛')
-    return done(pickByVotes(view, rng, legal, 'low'), 'solid', '役職者・確定白に護衛可能な人がいないため、直近の最終得票が少ない人を護衛')
+    return done(pickByVotes(view, rng, notEvil(legal), 'low'), 'solid', `役職者・確定白に護衛可能な人がいないため、直近の最終得票が少ない人を護衛${inf ? '（推理で人狼陣営らしい人は除く）' : ''}`)
   }
   const throwaway = (why: string): GuardDecisionResult => {
     reasons.push(why)
-    return done(pickByVotes(view, rng, legal, 'high'), 'throwaway', '捨て護衛：直近の最終得票が多い人を護衛')
+    return done(pickByVotes(view, rng, notEvil(legal), 'high'), 'throwaway', `捨て護衛：直近の最終得票が多い人を護衛${inf ? '（推理で人狼陣営らしい人は除く）' : ''}`)
   }
   const done = (targetId: PlayerId, mode: GuardMode, why: string): GuardDecisionResult => {
     reasons.push(`${why} → ${nameOf(view, targetId)}`)
@@ -107,11 +150,20 @@ export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng:
   ).filter(([, ids]) => ids.length > 0)
   const [mode, ids, label] = categories[Math.min(categories.length - 1, Math.floor(rng() * categories.length))]
   reasons.push(`区分抽選（${categories.map((c) => c[2]).join('・')}から等確率）→ ${label}`)
+  if (inf) {
+    if (mode === 'seer' || mode === 'medium') {
+      reasons.push(`推理（本物である確率）: ${ids.map((id) => `${nameOf(view, id)} ${pct(inf.pTrueClaim.get(id))}`).join('、')}`)
+      return done(weightedPick(rng, ids, (id) => Math.pow(inf.pTrueClaim.get(id) ?? 0, params.pickSharpness)), mode, `${label}区分から本物らしい人を護衛`)
+    }
+    return done(weightedPick(rng, ids, villageLike), mode, `${label}区分から人狼陣営らしくない人を護衛`)
+  }
   return done(pickRandom(rng, ids), mode, `${label}区分からランダム`)
 }
 
 // 人狼AIの襲撃（5-4-2）。人間の仲間が生きている間は仲間の決定に従うため、ここはAIが自分で決める場合のみ使う。
-export function decideWolfAttack(view: AiView, rng: Rng = Math.random): NightDecisionResult {
+// 推理あり（night-rule-4）：人狼は仲間を知っているので、対抗が出ている予言者・霊媒師のうち本物らしい人を狙い、
+// 得票で選ぶ場面では狂人らしい人を避ける。
+export function decideWolfAttack(view: AiView, rng: Rng = Math.random, params: AiParams = DEFAULT_AI_PARAMS): NightDecisionResult {
   const reasons: string[] = []
   const wolves = new Set([view.selfId, ...view.wolfMateIds])
   const legal = view.players.filter((p) => p.alive && !wolves.has(p.id)).map((p) => p.id)
@@ -126,7 +178,21 @@ export function decideWolfAttack(view: AiView, rng: Rng = Math.random): NightDec
   const holders = [...singleCoHolders(view).keys()].filter((id) => legal.includes(id))
   const holdersWithGuards = [...new Set([...holders, ...guards])]
   if (holdersWithGuards.length > 0) return done(pickRandom(rng, holdersWithGuards), '確定役職者を襲撃')
+  const inf = params.inference ? inferRoles(view, params) : null
+  if (inf && params.attackLikelyTrue) {
+    // 予言者・霊媒師CO者のうち、推理で本物である確率が50％以上の人。
+    const likelyTrue = (['seer', 'medium'] as const).flatMap((r) => activeClaimants(view, r)).filter((id) => legal.includes(id) && (inf.pTrueClaim.get(id) ?? 0) >= 0.5)
+    if (likelyTrue.length > 0) {
+      reasons.push(`推理（本物である確率）: ${likelyTrue.map((id) => `${nameOf(view, id)} ${pct(inf.pTrueClaim.get(id))}`).join('、')}`)
+      return done(weightedPick(rng, likelyTrue, (id) => Math.pow(inf.pTrueClaim.get(id) ?? 0, params.pickSharpness)), '本物らしい役職CO者を襲撃')
+    }
+  }
   const whites = [...confirmedWhites(view).keys()].filter((id) => legal.includes(id))
   if (whites.length > 0) return done(pickRandom(rng, whites), '確定白を襲撃')
-  return done(pickByVotes(view, rng, legal, 'low'), '直近の最終得票が少ない（疑われていなそうな）人を襲撃')
+  // 狂人らしい人（50％以上）は仲間なので、できるだけ襲撃しない。
+  const pool = inf ? legal.filter((id) => (inf.pMadman.get(id) ?? 0) < 0.5) : legal
+  return done(
+    pickByVotes(view, rng, pool.length > 0 ? pool : legal, 'low'),
+    `直近の最終得票が少ない（疑われていなそうな）人を襲撃${inf ? '（推理で狂人らしい人は除く）' : ''}`,
+  )
 }

@@ -15,15 +15,17 @@ const arg = (name: string, def: string) => {
 const games = Number(arg('games', '100'))
 const seed = Number(arg('seed', '1'))
 const params: AiParams = { ...DEFAULT_AI_PARAMS, ...JSON.parse(arg('params', '{}')) }
+// --wolfParams：人狼陣営の判断だけに使う調整値の上書き（省略時は --params と同じ）。
+const wolfParams: AiParams = { ...params, ...JSON.parse(arg('wolfParams', '{}')) }
 
 const t0 = Date.now()
 const byPattern: Record<string, { village: number; wolf: number; draw: number; days: number }> = {}
 for (const p of FAKE_PATTERNS) byPattern[p] = { village: 0, wolf: 0, draw: 0, days: 0 }
 for (let i = 0; i < games; i++) {
   const pattern = PATTERN_CYCLE[i % PATTERN_CYCLE.length]
-  const r = simulateGame(params, pattern, seededRng(seed * 1_000_003 + i))
+  const r = simulateGame(params, pattern, seededRng(seed * 1_000_003 + i), undefined, wolfParams)
   byPattern[pattern][r.winner] += 1
   byPattern[pattern].days += r.days
 }
 const total = Object.values(byPattern).reduce((a, b) => ({ village: a.village + b.village, wolf: a.wolf + b.wolf, draw: a.draw + b.draw, days: a.days + b.days }), { village: 0, wolf: 0, draw: 0, days: 0 })
-console.log(JSON.stringify({ params, games, seed, ms: Date.now() - t0, total, byPattern }))
+console.log(JSON.stringify({ params, wolfParams, games, seed, ms: Date.now() - t0, total, byPattern }))

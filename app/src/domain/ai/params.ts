@@ -19,6 +19,10 @@ export type AiParams = {
   trueRoleKeep: number // 本物の役職者である確率を、投票先の点数から差し引く割合（村の役職者を失う損失）
   pickSharpness: number // 人狼確率の差をどれだけ強く選ばれやすさに反映するか（大きいほど最有力に集中）
   votedBonus: number // すでに票が入っている人の選ばれやすさの倍率（票を散らさないため）
+  // 人狼AIが、対抗の出ている予言者・霊媒師のうち本物らしい人を襲撃するか。
+  // 2026-10-18：推理する村人に対しては、襲撃された人が本物と確定して結果を信用されるため逆効果だった
+  // （全員AIで村人陣営の勝率 84.4％→91.6％）。暫定で使わない。
+  attackLikelyTrue: boolean
 }
 
 // 2026-10-09：全員AIのシミュレーション（src/sim）の結果から、通常投票の人狼への点を＋20→＋40、
@@ -38,6 +42,7 @@ export const DEFAULT_AI_PARAMS: AiParams = {
   trueRoleKeep: 1.0,
   pickSharpness: 6,
   votedBonus: 1.5,
+  attackLikelyTrue: false,
 }
 
 // 推理を使わない従来の判断（比較用）。

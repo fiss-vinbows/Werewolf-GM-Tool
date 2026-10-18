@@ -49,7 +49,8 @@ function shuffle<T>(xs: T[], rng: Rng): T[] {
 const pickOne = <T>(xs: T[], rng: Rng): T => xs[Math.min(xs.length - 1, Math.floor(rng() * xs.length))]
 
 // log を渡すと、1ゲームの流れ（公表・投票理由・処刑・夜行動）を書き出す（確認用）。
-export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, log?: (line: string) => void): SimResult {
+// wolfParams：人狼陣営（人狼・狂人）の判断だけに使う調整値（村人側と人狼側の効果を分けて比べるため）。省略時は params。
+export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, log?: (line: string) => void, wolfParams: AiParams = params): SimResult {
   const g: GameState = createInitialGameState()
   const roles = shuffle(ROLES, rng)
   g.players = g.players.map((p, i) => ({ ...p, isAi: true, actualRole: roles[i], alive: true, death: null }))
@@ -183,7 +184,8 @@ export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, l
     for (const voterId of voters) {
       let targetId: PlayerId
       try {
-        const d = decideVote(buildAiView(g, voterId, { currentRoundId: round.id }), { id: round.id, kind, candidateIds }, rng, params)
+        const vp = roleOf(voterId) === 'wolf' || roleOf(voterId) === 'madman' ? wolfParams : params
+        const d = decideVote(buildAiView(g, voterId, { currentRoundId: round.id }), { id: round.id, kind, candidateIds }, rng, vp)
         targetId = d.targetId
         log?.(`  投票 ${voterId}(${roleOf(voterId)}) → ${targetId}(${roleOf(targetId)})：${d.reasons.slice(1).join(' / ')}`)
       } catch {
@@ -236,7 +238,7 @@ export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, l
     g.phase = 'night'
     const night: NightRecord = { day: g.day, seer: null, seerSkipped: false, medium: null, mediumSkipped: false, bodyguard: null, guardSkipped: false, wolf: null }
     if (alive(seer)) {
-      const t = decideSeerTarget(buildAiView(g, seer), rng).targetId
+      const t = decideSeerTarget(buildAiView(g, seer), rng, params).targetId
       const r = roleOf(t) === 'wolf' ? 'wolf' : 'not-wolf'
       night.seer = { day: g.day, targetId: t, result: r }
       seerResultOf.set(g.day, { targetId: t, result: r })
@@ -252,7 +254,7 @@ export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, l
     let guardTarget: PlayerId | null = null
     if (alive(bodyguard)) {
       try {
-        const gd = decideGuardTarget(buildAiView(g, bodyguard), prevGuardMode, rng)
+        const gd = decideGuardTarget(buildAiView(g, bodyguard), prevGuardMode, rng, params)
         guardTarget = gd.targetId
         prevGuardMode = gd.mode
       } catch {
@@ -260,7 +262,7 @@ export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, l
       }
     }
     const leadWolf = wolves.find(alive)!
-    const attack = decideWolfAttack(buildAiView(g, leadWolf), rng).targetId
+    const attack = decideWolfAttack(buildAiView(g, leadWolf), rng, wolfParams).targetId
     const success = guardTarget === attack
     if (guardTarget) {
       night.bodyguard = { day: g.day, targetId: guardTarget, success }
