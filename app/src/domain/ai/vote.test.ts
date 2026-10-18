@@ -4,6 +4,8 @@ import type { CoRecord, GameState, PlayerId, ResultClaim, RoleKey, Vote, VoteRou
 import { buildAiView } from './view'
 import { centralVoteOrder, decideVote } from './vote'
 import { adoptedMediumResults, villageScores } from './analysis'
+import { LEGACY_AI_PARAMS, type AiParams } from './params'
+import { inferRoles } from './inference'
 
 // 13人：p1〜p3 人狼、p4 狂人、p5 予言者、p6 霊媒師、p7 狩人、p8〜p13 村人
 const ROLES: RoleKey[] = ['wolf', 'wolf', 'wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager', 'villager', 'villager', 'villager', 'villager', 'villager']
@@ -47,9 +49,11 @@ const seq = (...xs: number[]) => {
   let i = 0
   return () => xs[i++ % xs.length]
 }
-function decide(g: GameState, aiId: PlayerId, r: VoteRound, rng = seq(0)) {
-  return decideVote(buildAiView(g, aiId, { currentRoundId: r.id }), r, rng)
+function decide(g: GameState, aiId: PlayerId, r: VoteRound, rng = seq(0), params?: AiParams) {
+  return decideVote(buildAiView(g, aiId, { currentRoundId: r.id }), r, rng, params)
 }
+// 従来の判断（推理を使わない、評価点・霊媒結果の割れのルール）を確かめるテスト用。
+const legacy = (g: GameState, aiId: PlayerId, r: VoteRound, rng = seq(0)) => decide(g, aiId, r, rng, LEGACY_AI_PARAMS)
 
 describe('情報フィルタ', () => {
   it('村人AIには真の配役・夜の行動・決選の当該票を渡さない', () => {
@@ -159,7 +163,7 @@ describe('投票方針', () => {
     kill(g, 'p1', 'execution', 1)
     g.nightRecords.push({ day: 1, seer: null, seerSkipped: false, medium: { day: 1, targetId: 'p1', result: 'wolf' }, mediumSkipped: false, bodyguard: null, guardSkipped: false, wolf: null })
     const r2 = round(g)
-    const res = decide(g, 'p6', r2, seq(0.5))
+    const res = legacy(g, 'p6', r2, seq(0.5))
     expect(res.reasons.some((x) => x.includes('評価点'))).toBe(true)
     expect(res.reasons.join()).toContain('プレイヤー8 40')
   })
@@ -371,7 +375,7 @@ describe('C項目: 投票・ローラー', () => {
     claim(g, 'medium', 'p6', 'p11', 'not-wolf', 2)
     // 2つ目の割れで黒を出したp9に先行票がある → 最初の割れだけを見ていた旧実装ではp9に重ねない。
     const r = round(g, 'normal', [['p12', 'p9']])
-    expect(decide(g, 'p8', r).targetId).toBe('p9')
+    expect(legacy(g, 'p8', r).targetId).toBe('p9')
   })
   function rollerGame(aiId: PlayerId) {
     const g = setup(aiId, 2)
@@ -454,11 +458,11 @@ describe('C項目: 投票・ローラー', () => {
     kill(g, 'p4', 'execution', 1)
     claim(g, 'medium', 'p6', 'p4', 'not-wolf', 1)
     const r = round(g, 'normal', [])
-    const reasons = decide(g, 'p8', r, seq(0.5)).reasons.join()
+    const reasons = legacy(g, 'p8', r, seq(0.5)).reasons.join()
     expect(reasons).not.toContain('プレイヤー9 -10')
     // 対照：狂人COを撤回させると通常どおり－10になる。
     g.coRecords.find((c) => c.playerId === 'p4')!.status = 'retracted'
-    expect(decide(g, 'p8', round(g, 'normal', []), seq(0.5)).reasons.join()).toContain('プレイヤー9 -10')
+    expect(legacy(g, 'p8', round(g, 'normal', []), seq(0.5)).reasons.join()).toContain('プレイヤー9 -10')
   })
   it('C-12: 投票時点で破綻していた人への票は、後で人狼と分かっても0点（破綻前の票は通常どおり）', () => {
     const g = setup('p8', 3)
@@ -555,5 +559,49 @@ describe('AI視点の真偽（2026-10-05、実ゲームの再現）', () => {
       expect(res.targetId).not.toBe('p3')
       expect(res.reasons.join()).toContain('プレイヤー3（単独の予言者CO者から白）')
     }
+  })
+})
+
+describe('推理（vote-rule-16）', () => {
+  // ユーザーの例：自分が霊媒師で、人狼だと分かった処刑者に投票したAさんに、予言者CO者から黒が出た。
+  function exampleGame() {
+    const g = setup('p6', 2)
+    co(g, 'p5', 'seer', 1) // 本物の予言者
+    co(g, 'p4', 'seer', 1) // 狂人の騙り
+    co(g, 'p6', 'medium', 1)
+    const d1 = round(g, 'normal', [['p8', 'p1'], ['p9', 'p1'], ['p2', 'p10'], ['p3', 'p10']])
+    d1.day = 1; d1.resolved = true; d1.executedId = 'p1'
+    kill(g, 'p1', 'execution', 1)
+    g.nightRecords.push({ day: 1, seer: null, seerSkipped: false, medium: { day: 1, targetId: 'p1', result: 'wolf' }, mediumSkipped: false, bodyguard: null, guardSkipped: false, wolf: null })
+    claim(g, 'seer', 'p5', 'p11', 'not-wolf', 2)
+    claim(g, 'seer', 'p4', 'p8', 'wolf', 2) // 人狼に投票したp8（Aさん）へ黒
+    return g
+  }
+
+  it('人狼に投票した実績のある人へ黒を出した予言者CO者は、偽物の可能性が高いと推理する', () => {
+    const g = exampleGame()
+    const inf = inferRoles(buildAiView(g, 'p6'))
+    expect(inf.pWolf.get('p8')!).toBeLessThan(0.2)
+    expect(inf.pTrueClaim.get('p4')!).toBeLessThan(inf.pTrueClaim.get('p5')!)
+    // 人狼の処刑者に投票しなかったp2・p3のほうが、p8より人狼の可能性が高い。
+    expect(inf.pWolf.get('p2')!).toBeGreaterThan(inf.pWolf.get('p8')!)
+  })
+
+  it('黒を出された人（p8）より、黒を出した予言者CO者（p4）へ多く投票する', () => {
+    const g = exampleGame()
+    const r = round(g, 'normal', [])
+    const count = (id: PlayerId) => Array.from({ length: 200 }, (_, i) => decide(g, 'p6', r, seq((i + 0.5) / 200)).targetId).filter((t) => t === id).length
+    expect(count('p4')).toBeGreaterThan(count('p8'))
+  })
+
+  it('襲撃で死亡した人は人狼ではなく、本物の霊媒結果と矛盾する組み合わせは除かれる', () => {
+    const g = exampleGame()
+    kill(g, 'p12', 'wolf-attack', 1)
+    claim(g, 'medium', 'p6', 'p1', 'wolf', 1)
+    const inf = inferRoles(buildAiView(g, 'p8'))
+    expect(inf.pWolf.get('p12')!).toBeLessThan(0.001)
+    // p6は単独の霊媒CO者で、p1に黒 → p1は人狼の可能性が高い
+    // （p6が偽物で本物の霊媒師が潜んでいる可能性も少し残るため、確実ではない）。
+    expect(inf.pWolf.get('p1')!).toBeGreaterThan(0.7)
   })
 })

@@ -3,6 +3,7 @@
 //     （保存・終了タブの「JSONで書き出し」のファイルをフォルダに入れておく）
 //   シミュレーションの対局：npm run replay -- --sim 50
 // --samples：1つの時点でAIに判断させる回数（多いほど正確・遅い。既定100）
+// --params：AIの調整値をJSONで上書きする（比較用）
 // --out：結果をテキストファイルにも書き出す
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +18,8 @@ const arg = (name: string, def: string) => {
   return i >= 0 ? args[i + 1] : def
 }
 const samples = Number(arg('samples', '100'))
-const opts = { samples, params: DEFAULT_AI_PARAMS }
+// --params：AIの調整値を上書きする（例：--params '{"inference":false}' で従来の判断）。
+const opts = { samples, params: { ...DEFAULT_AI_PARAMS, ...JSON.parse(arg('params', '{}')) } }
 
 const games: { label: string; game: GameState }[] = []
 let source = ''
@@ -50,7 +52,8 @@ if (dir) {
 const t0 = Date.now()
 const points: DecisionPoint[] = []
 for (const g of games) points.push(...evaluateGame(g.game, g.label, opts))
-const report = formatReport(points, games.length, source) + `\n\n（計算時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒・1時点あたり${samples}回判断）`
+const report = formatReport(points, games.length, source) + `
+調整値: ${JSON.stringify(opts.params)}` + `\n\n（計算時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒・1時点あたり${samples}回判断）`
 console.log(report)
 const out = arg('out', '')
 if (out) writeFileSync(out, report, 'utf-8')

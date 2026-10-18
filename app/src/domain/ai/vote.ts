@@ -24,10 +24,11 @@ import {
   wolfCoOrder,
 } from './analysis'
 import type { AiView } from './view'
+import { inferRoles } from './inference'
 import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
 // 判断方式の版。方針を変えたら上げる（判断履歴の振り返り用）。
-export const AI_VOTE_POLICY_VERSION = 'vote-rule-15'
+export const AI_VOTE_POLICY_VERSION = 'vote-rule-16'
 
 // 0以上1未満の乱数を返す関数。テストでは固定値を注入する。
 export type Rng = () => number
@@ -170,6 +171,9 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
   }
   // ローラーがない場合は先行票に重ねず、下の重み付きランダムで選ばれやすさを2倍にする（2026-10-04確定）。
 
+  // 4〜6の代わりに、推理（人狼である確率）で投票先を決める（2026-10-18、vote-rule-16）。
+  if (ctx.params.inference) return decideByInference(ctx, allowed, new Set(releasedIds))
+
   // 4. 予言者2CO以上の片黒。
   const seers = activeClaimants(view, 'seer')
   if (seers.length >= 2) {
@@ -214,6 +218,26 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
   const releasedSet = new Set(releasedIds)
   const t = weightedPick(ctx, allowed, (id) => Math.pow(2, -(scores.get(id) ?? 0) / ctx.params.weightScale) * (releasedSet.has(id) ? 2 : 1))
   return pick(ctx, t, scored.length > 0 ? '評価点による重み付きランダム' : 'ランダム投票')
+}
+
+// 推理による投票：人狼である確率（狂人である確率も少し加える）が高い人ほど選ばれやすくする。
+// 予言者の片黒・霊媒結果の割れ・投票履歴は、すべて推理の中でまとめて評価される。
+function decideByInference(ctx: Ctx, allowed: PlayerId[], released: Set<PlayerId>): VoteDecisionResult {
+  const { view, params, reasons } = ctx
+  const inf = inferRoles(view, params)
+  // 本物の役職者を処刑すると村の情報源を失うため、本物である確率の分だけ点数を下げる。
+  const score = (id: PlayerId) =>
+    (inf.pWolf.get(id) ?? 0) + params.madmanWeight * (inf.pMadman.get(id) ?? 0) - params.trueRoleKeep * (inf.pTrueClaim.get(id) ?? 0)
+  const ranked = [...allowed].sort((a, b) => score(b) - score(a))
+  reasons.push(`推理（人狼確率）: ${ranked.slice(0, 5).map((id) => `${nameOf(view, id)} ${Math.round((inf.pWolf.get(id) ?? 0) * 100)}%`).join('、')}`)
+  const claims = [...inf.pTrueClaim].filter(([id]) => id !== view.selfId)
+  if (claims.length > 0) reasons.push(`役職CO者が本物である確率: ${claims.map(([id, p]) => `${nameOf(view, id)} ${Math.round(p * 100)}%`).join('、')}`)
+  // 解除済みの破綻者は選ばれやすさ2倍（7-4）。すでに票が入っている人は票を散らさないよう少し選ばれやすくする。
+  const t = weightedPick(ctx, allowed, (id) => {
+    const s = Math.max(score(id), 1e-6)
+    return Math.pow(s, params.pickSharpness) * ((ctx.counts.get(id) ?? 0) > 0 ? params.votedBonus : 1) * (released.has(id) ? 2 : 1)
+  })
+  return pick(ctx, t, '推理で人狼の可能性が高い人へ投票')
 }
 
 // 決選投票で全員が投票対象外になった場合、または通常投票で候補が0人の場合（4-4-2・5-5）。

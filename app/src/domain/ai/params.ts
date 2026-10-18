@@ -7,6 +7,18 @@ export type AiParams = {
   runoffHuman: number // 決選投票で人間へ投票
   // 評価点を選ばれやすさに変える強さ。評価点が weightScale 低いと選ばれやすさ2倍。
   weightScale: number
+
+  // ---- 推理（domain/ai/inference.ts、2026-10-18追加） ----
+  // true なら、決め手のない場面（予言者の片黒・霊媒結果の割れ・評価点・ランダム）を推理で判断する。
+  inference: boolean
+  wolfOnWolfVote: number // 人狼が仲間に1票入れるごとの起こりやすさ（身内切り。1なら考慮しない）
+  fakeBlackOnMate: number // 人狼の偽予言者・偽霊媒師が仲間に黒を出す起こりやすさ
+  villageEvilClaim: number // 村人陣営の人が人狼CO・狂人COする起こりやすさ
+  hiddenTrueRole: number // 本物の予言者・霊媒師が名乗り出ず、対抗だけがいる起こりやすさ
+  madmanWeight: number // 投票先の点数で、狂人である確率を人狼の何倍として数えるか
+  trueRoleKeep: number // 本物の役職者である確率を、投票先の点数から差し引く割合（村の役職者を失う損失）
+  pickSharpness: number // 人狼確率の差をどれだけ強く選ばれやすさに反映するか（大きいほど最有力に集中）
+  votedBonus: number // すでに票が入っている人の選ばれやすさの倍率（票を散らさないため）
 }
 
 // 2026-10-09：全員AIのシミュレーション（src/sim）の結果から、通常投票の人狼への点を＋20→＋40、
@@ -17,4 +29,16 @@ export const DEFAULT_AI_PARAMS: AiParams = {
   runoffWolf: 5,
   runoffHuman: -3,
   weightScale: 10,
+  inference: true,
+  wolfOnWolfVote: 0.3,
+  fakeBlackOnMate: 0.3,
+  villageEvilClaim: 0.02,
+  hiddenTrueRole: 0.2,
+  madmanWeight: 0.3,
+  trueRoleKeep: 1.0,
+  pickSharpness: 6,
+  votedBonus: 1.5,
 }
+
+// 推理を使わない従来の判断（比較用）。
+export const LEGACY_AI_PARAMS: AiParams = { ...DEFAULT_AI_PARAMS, inference: false }
