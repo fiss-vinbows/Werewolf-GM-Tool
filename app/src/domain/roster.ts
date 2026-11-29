@@ -1,9 +1,29 @@
 // 参加者選出（13〜14人を超える参加者から、複数戦でまんべんなく参加できるように選ぶ）。
 
-export type RosterMember = { id: string; name: string; present: boolean }
+// isAi：AIプレイヤー（出席にしているAIは毎試合参加し、人間のように交代はしない）。
+export type RosterMember = { id: string; name: string; present: boolean; isAi?: boolean }
 
 // 「いつものメンバー」として名前を付けて保存した名簿（名前だけを保存する）。
-export type SavedMemberList = { id: string; name: string; names: string[] }
+// aiNames は AIプレイヤーの名前（古い保存データにはない）。
+export type SavedMemberList = { id: string; name: string; names: string[]; aiNames?: string[] }
+
+// プレイヤー登録の空き席の表示名（新規ゲームの初期値と同じ「プレイヤーN」）。
+export function emptySeatName(order: number): string {
+  return `プレイヤー${order}`
+}
+
+// 空き席かどうか（初期値の「プレイヤーN」のままか、名前が空）。
+export function isEmptySeatName(name: string): boolean {
+  return !name.trim() || /^プレイヤー\d+$/.test(name.trim())
+}
+
+// 名簿にまだない「AI番号」の名前を返す（AI1, AI2, …）。
+export function nextAiName(existingNames: string[]): string {
+  const used = new Set(existingNames)
+  let n = 1
+  while (used.has(`AI${n}`)) n++
+  return `AI${n}`
+}
 
 // 改行・カンマ・読点で区切った名前を取り出す（前後の空白と空行は除き、重複は1つにまとめる）。
 // テキストファイルの読み込みにも使うため、行頭のBOMや「・」「-」などの箇条書き記号も取り除く。

@@ -10,6 +10,8 @@ import {
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { RoleBoard } from './RoleBoard'
 import { useRosterStore } from '../store/rosterStore'
+import { emptySeatName, isEmptySeatName, type RosterMember } from '../domain/roster'
+import { useState } from 'react'
 import { WheelField } from './WheelField'
 
 // 「未確認を村人にする」は、それより前の段階（人狼→予言者→霊媒師→狩人→狂人）が
@@ -21,14 +23,37 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
   const setPlayerCount = useGameStore((s) => s.setPlayerCount)
   const setPlayerName = useGameStore((s) => s.setPlayerName)
   const setPlayerIsAi = useGameStore((s) => s.setPlayerIsAi)
+  const setPlayerSeat = useGameStore((s) => s.setPlayerSeat)
+  const clearPlayerSeats = useGameStore((s) => s.clearPlayerSeats)
+  const [pickMessage, setPickMessage] = useState<string | null>(null)
+  const [pendingClearSeats, setPendingClearSeats] = useState(false)
   const fillUnassignedAsVillager = useGameStore((s) => s.fillUnassignedAsVillager)
   const completeRegistration = useGameStore((s) => s.completeRegistration)
 
   const rosterMembers = useRosterStore((s) => s.members)
-  // 名簿から手動で選ぶときの候補（出席者を先に表示し、他の席で使用中の名前は除く）
-  const usedNames = new Set(game.players.map((p) => p.displayName))
-  const rosterOptions = [...rosterMembers].sort((a, b) => Number(b.present) - Number(a.present))
+  // 名簿からタップで選ぶときの候補（人間の出席者 → AI → 欠席者の順に表示）
+  const rosterOptions = [...rosterMembers].sort(
+    (a, b) => Number(b.present) - Number(a.present) || Number(!!a.isAi) - Number(!!b.isAi),
+  )
   const humanCount = game.players.filter((p) => !p.isAi).length
+  const filledCount = game.players.filter((p) => !isEmptySeatName(p.displayName)).length
+
+  // 名簿のメンバーをタップ：席にいれば外し（空き席に戻す）、いなければ先頭の空き席に入れる。
+  function toggleMember(m: RosterMember) {
+    const seat = game.players.find((p) => p.displayName === m.name)
+    if (seat) {
+      setPlayerSeat(seat.id, { displayName: emptySeatName(seat.registrationOrder), isAi: false })
+      setPickMessage(null)
+      return
+    }
+    const empty = game.players.find((p) => isEmptySeatName(p.displayName))
+    if (!empty) {
+      setPickMessage(`空いている席がありません（${game.players.length}人登録済み）。誰かを外すか、参加人数を増やしてください。`)
+      return
+    }
+    setPlayerSeat(empty.id, { displayName: m.name, isAi: !!m.isAi })
+    setPickMessage(null)
+  }
 
   const unassignedCount = game.players.filter((p) => !p.actualRole).length
   const validation = validateRoleAssignment(game.players)
@@ -76,6 +101,55 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
           役職確認順: {ROLE_CONFIRM_ORDER.map((r) => game.meta.roleNames[r]).join(' → ')}
           　AI参加時は人間の役職確認前にAIの実役職を登録してください。
         </p>
+        {game.phase === 'setup' && rosterOptions.length > 0 && (
+          <div className="member-picker">
+            <h3>
+              名簿からタップで選ぶ（{filledCount}／{game.players.length}席）
+            </h3>
+            <div className="chip-row">
+              {rosterOptions.map((m) => {
+                const on = game.players.some((p) => p.displayName === m.name)
+                return (
+                  <button
+                    key={m.id}
+                    className={`member-chip${on ? ' on' : ''}${m.present ? '' : ' absent'}`}
+                    aria-pressed={on}
+                    onClick={() => toggleMember(m)}
+                    title={m.present ? undefined : '参加者選出で欠席になっている人'}
+                  >
+                    {m.name}
+                    {m.isAi && <span className="chip-ai">AI</span>}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="row" style={{ marginTop: 6 }}>
+              {pendingClearSeats ? (
+                <>
+                  <span>全員を席から外しますか？（実役職の割り振りはそのまま残ります）</span>
+                  <button
+                    onClick={() => {
+                      clearPlayerSeats()
+                      setPendingClearSeats(false)
+                      setPickMessage(null)
+                    }}
+                  >
+                    全員外す
+                  </button>
+                  <button onClick={() => setPendingClearSeats(false)}>やめる</button>
+                </>
+              ) : (
+                <button disabled={filledCount === 0} onClick={() => setPendingClearSeats(true)}>
+                  全員を外す
+                </button>
+              )}
+            </div>
+            <p className="hint">
+              タップすると空いている席に入り、もう一度タップすると外れます。AIを選ぶとその席はAIになります。名簿は「参加者選出」タブで作れます。
+            </p>
+            {pickMessage && <p className="hint error">{pickMessage}</p>}
+          </div>
+        )}
         <table>
           <thead>
             <tr>
@@ -91,23 +165,6 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
                 <td>
                   <div className="row">
                     <input value={p.displayName} onChange={(e) => setPlayerName(p.id, e.target.value)} />
-                    {game.phase === 'setup' && rosterOptions.length > 0 && (
-                      <select
-                        value=""
-                        onChange={(e) => e.target.value && setPlayerName(p.id, e.target.value)}
-                        style={{ width: 130 }}
-                        aria-label="名簿から選ぶ"
-                      >
-                        <option value="">名簿から選ぶ</option>
-                        {rosterOptions.map((m) => (
-                          <option key={m.id} value={m.name} disabled={usedNames.has(m.name)}>
-                            {m.name}
-                            {m.present ? '' : '（欠席）'}
-                            {usedNames.has(m.name) ? '（登録済み）' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    )}
                   </div>
                 </td>
                 <td>

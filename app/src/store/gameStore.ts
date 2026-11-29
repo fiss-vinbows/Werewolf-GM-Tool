@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { createInitialGameState, createInitialPlayers, newEventId } from '../domain/factory'
 import { ROLE_COUNTS, type SupportedPlayerCount } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
+import { emptySeatName } from '../domain/roster'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak } from '../domain/speech'
 import { AI_VOTE_POLICY_VERSION, centralVoteOrder, decideVote } from '../domain/ai/vote'
@@ -147,7 +148,13 @@ type GameStore = {
   setPlayerCount: (count: SupportedPlayerCount) => void
   setPlayerName: (id: PlayerId, name: string) => void
   // 参加者選出タブで選んだ名前を、AI以外の席へ順に反映する（登録完了前のみ）。人数も合わせる。
-  applyParticipantNames: (names: string[]) => boolean
+  // 参加者選出の結果をプレイヤー登録に反映する。replaceAi が true なら AI席も entries のとおりに置き換え、
+  // false なら（名簿にAIがいない従来の使い方）今のAI席を残して人間の席だけに名前を入れる。
+  applyParticipants: (entries: { name: string; isAi: boolean }[], replaceAi: boolean) => boolean
+  // 1つの席の名前とAIかどうかをまとめて設定する（プレイヤー登録のタップ選択用）。
+  setPlayerSeat: (id: PlayerId, seat: { displayName: string; isAi: boolean }) => void
+  // すべての席を空き（「プレイヤーN」・人間）に戻す。
+  clearPlayerSeats: () => void
   setPlayerIsAi: (id: PlayerId, isAi: boolean) => void
   setActualRole: (id: PlayerId, role: RoleKey | null) => void
   // 初日白（予言者への通知対象）を手動で設定する。day1WhiteNoticeMode: 'manual'のときにGMが使う。
@@ -332,20 +339,48 @@ export const useGameStore = create<GameStore>()(
         }))
       },
 
-      applyParticipantNames: (names) => {
+      applyParticipants: (entries, replaceAi) => {
         const g0 = get().game
         if (g0.phase !== 'setup') return false
-        const aiCount = g0.players.filter((p) => p.isAi).length
-        const total = names.length + aiCount
+        const names = entries.filter((e) => !e.isAi).map((e) => e.name)
+        if (!replaceAi) {
+          const aiCount = g0.players.filter((p) => p.isAi).length
+          const total = names.length + aiCount
+          if (total !== 13 && total !== 14) return false
+          if (total !== g0.meta.playerCount) get().setPlayerCount(total as SupportedPlayerCount)
+          get().pushHistory('参加者の反映')
+          set((s) => {
+            let i = 0
+            const players = s.game.players.map((p) => (p.isAi ? p : { ...p, displayName: names[i++] ?? p.displayName }))
+            return { game: { ...s.game, players } }
+          })
+          return true
+        }
+        // 人間を先、AIを後ろの席に並べる。
+        const ordered = [...entries.filter((e) => !e.isAi), ...entries.filter((e) => e.isAi)]
+        const total = ordered.length
         if (total !== 13 && total !== 14) return false
         if (total !== g0.meta.playerCount) get().setPlayerCount(total as SupportedPlayerCount)
         get().pushHistory('参加者の反映')
         set((s) => {
-          let i = 0
-          const players = s.game.players.map((p) => (p.isAi ? p : { ...p, displayName: names[i++] ?? p.displayName }))
+          const players = s.game.players.map((p, i) => ({ ...p, displayName: ordered[i].name, isAi: ordered[i].isAi }))
           return { game: { ...s.game, players } }
         })
         return true
+      },
+
+      clearPlayerSeats: () => {
+        get().pushHistory('参加者をすべて外す')
+        set((s) => ({
+          game: { ...s.game, players: s.game.players.map((p) => ({ ...p, displayName: emptySeatName(p.registrationOrder), isAi: false })) },
+        }))
+      },
+
+      setPlayerSeat: (id, seat) => {
+        get().pushHistory('参加者の選択')
+        set((s) => ({
+          game: { ...s.game, players: s.game.players.map((p) => (p.id === id ? { ...p, displayName: seat.displayName, isAi: seat.isAi } : p)) },
+        }))
       },
 
       setPlayerIsAi: (id, isAi) => {

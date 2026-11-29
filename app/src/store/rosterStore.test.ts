@@ -41,3 +41,43 @@ describe('いつものメンバー', () => {
     expect(S().members.every((m) => m.present)).toBe(true)
   })
 })
+
+describe('名簿のAIプレイヤー', () => {
+  beforeEach(() => {
+    useRosterStore.setState({ members: [], games: [], savedLists: [], plannedGames: 3, seats: 11 })
+  })
+
+  it('AIを追加すると AI1, AI2 の順に名前が付く', () => {
+    S().addAi()
+    S().addAi()
+    expect(S().members.map((m) => [m.name, !!m.isAi])).toEqual([
+      ['AI1', true],
+      ['AI2', true],
+    ])
+  })
+
+  it('出席中のAIは毎試合参加し、人間は席数どおりに選ばれる', () => {
+    S().addMembers(Array.from({ length: 14 }, (_, i) => `人${i + 1}`).join('\n'))
+    S().addAi()
+    S().addAi()
+    S().generateSchedule()
+    const aiIds = S().members.filter((m) => m.isAi).map((m) => m.id)
+    expect(S().games).toHaveLength(3)
+    for (const g of S().games) {
+      expect(g.participantIds).toHaveLength(13)
+      for (const id of aiIds) expect(g.participantIds).toContain(id)
+    }
+  })
+
+  it('保存・読み込みでAIかどうかも引き継ぐ', () => {
+    S().addMembers('山田')
+    S().addAi()
+    S().saveList('A')
+    S().clearAll()
+    S().loadList(S().savedLists[0].id)
+    expect(S().members.map((m) => [m.name, !!m.isAi])).toEqual([
+      ['山田', false],
+      ['AI1', true],
+    ])
+  })
+})

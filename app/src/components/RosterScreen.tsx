@@ -13,7 +13,7 @@ const SEAT_OPTIONS = numberOptions(1, 14)
 export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
   const r = useRosterStore()
   const game = useGameStore((s) => s.game)
-  const applyParticipantNames = useGameStore((s) => s.applyParticipantNames)
+  const applyParticipants = useGameStore((s) => s.applyParticipants)
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   // 削除の画面内二段階確認（PWA環境ではwindow.confirm()が機能しないことがあるため）
@@ -39,8 +39,11 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
       return next
     })
 
-  const aiCount = game.players.filter((p) => p.isAi).length
-  const presentCount = r.members.filter((m) => m.present).length
+  // 名簿にAIがいれば名簿のAI（出席中）を、いなければ従来どおりプレイヤー登録のAI席を数える。
+  const rosterHasAi = r.members.some((m) => m.isAi)
+  const aiCount = rosterHasAi ? r.members.filter((m) => m.isAi && m.present).length : game.players.filter((p) => p.isAi).length
+  const presentCount = r.members.filter((m) => m.present && !m.isAi).length
+  const isAiMember = (id: string) => !!r.members.find((m) => m.id === id)?.isAi
   const games = [...r.games].sort((a, b) => a.index - b.index)
   const countFor = (id: string, status?: 'played' | 'planned') =>
     games.filter((g) => (!status || g.status === status) && g.participantIds.includes(id)).length
@@ -77,7 +80,10 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
 
   function apply(gameId: string) {
     const g = games.find((x) => x.id === gameId)!
-    const ok = applyParticipantNames(g.participantIds.map(nameOf))
+    const ok = applyParticipants(
+      g.participantIds.map((id) => ({ name: nameOf(id), isAi: isAiMember(id) })),
+      rosterHasAi,
+    )
     if (ok) {
       setMessage(`${g.index}戦目の参加者をプレイヤー登録に反映しました。`)
       onApplied?.()
@@ -85,7 +91,9 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
       setMessage(
         game.phase !== 'setup'
           ? 'ゲーム進行中は反映できません。「保存・終了」タブで新規ゲームを始めてから反映してください。'
-          : `人数が合いません（参加者${g.participantIds.length}人＋AI${aiCount}人は13人か14人である必要があります）。`,
+          : rosterHasAi
+            ? `人数が合いません（参加者${g.participantIds.length}人（AIを含む）は13人か14人である必要があります）。`
+            : `人数が合いません（参加者${g.participantIds.length}人＋AI${aiCount}人は13人か14人である必要があります）。`,
       )
     }
   }
@@ -93,11 +101,15 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
   return (
     <div className="screen">
       <section className="card">
-        <h2>参加者名簿（{r.members.length}人・出席{presentCount}人）</h2>
+        <h2>
+          参加者名簿（{r.members.length - (rosterHasAi ? r.members.filter((m) => m.isAi).length : 0)}人・出席{presentCount}人{rosterHasAi ? `・AI${aiCount}人` : ''}）
+        </h2>
         <p>
-          現在の参加者数：<strong>出席{presentCount}人</strong>（名簿{r.members.length}人・欠席{r.members.length - presentCount}人）
+          現在の参加者数：<strong>出席{presentCount}人</strong>（名簿{r.members.filter((m) => !m.isAi).length}人・欠席
+          {r.members.filter((m) => !m.isAi && !m.present).length}人）{rosterHasAi && <>＋AI{aiCount}人</>}
         </p>
-        <p className="hint">名前を改行またはカンマ区切りで入力して追加します。欠席・途中退出の人は「出席」を外してください。名簿はゲーム記録とは別に保存され、新規ゲームでも消えません。</p>
+        <p className="hint">名前を改行またはカンマ区切りで入力して追加します。欠席・途中退出の人は「出席」を外してください。名簿はゲーム記録とは別に保存され、新規ゲームでも消えません。
+          「AIを追加」でAIプレイヤーを名簿に入れられます。出席にしているAIは毎試合参加します（試合ごとの表で外すこともできます）。</p>
 
         <div className="saved-lists">
           <h3>いつものメンバー</h3>
@@ -192,6 +204,9 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
           >
             追加
           </button>
+          <button onClick={() => r.addAi()} title="AIプレイヤーを名簿に1人追加します">
+            AIを追加
+          </button>
         </div>
         {r.members.length > 0 && (
           <div className="row" style={{ marginTop: 8 }}>
@@ -247,6 +262,7 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
                   </td>
                   <td>
                     <input value={m.name} onChange={(e) => r.renameMember(m.id, e.target.value)} />
+                    {m.isAi && <span className="chip-ai">AI</span>}
                   </td>
                   <td>{countFor(m.id, 'played')}</td>
                   <td>{countFor(m.id)}</td>
@@ -299,7 +315,9 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
               fallback={<input type="number" min={1} max={14} value={r.seats} onChange={(e) => r.setSeats(Number(e.target.value))} style={{ width: 70 }} />}
             />
           </label>
-          <span className="hint">現在のAI席: {aiCount}人（人間＋AIで13人か14人）</span>
+          <span className="hint">
+            {rosterHasAi ? `名簿のAI（出席）: ${aiCount}人。毎試合参加します` : `現在のAI席: ${aiCount}人`}（人間＋AIで13人か14人）
+          </span>
         </div>
         <div className="row" style={{ marginTop: 8 }}>
           <button disabled={presentCount === 0} onClick={() => r.generateSchedule()}>
@@ -333,7 +351,10 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
               <tbody>
                 {r.members.map((m) => (
                   <tr key={m.id}>
-                    <td>{m.name}</td>
+                    <td>
+                      {m.name}
+                      {m.isAi && <span className="chip-ai">AI</span>}
+                    </td>
                     {games.map((g) => {
                       const on = g.participantIds.includes(m.id)
                       const planned = g.status === 'planned'

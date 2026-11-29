@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { newEventId } from '../domain/factory'
-import { parseNames, planSchedule, type RosterGame, type RosterMember, type SavedMemberList } from '../domain/roster'
+import { nextAiName, parseNames, planSchedule, type RosterGame, type RosterMember, type SavedMemberList } from '../domain/roster'
 
 // 参加者名簿と試合の組み合わせ。ゲーム記録とは別に保存し、新規ゲームでも消えない。
 type RosterStore = {
@@ -13,7 +13,10 @@ type RosterStore = {
   savedLists: SavedMemberList[]
   addMembers: (text: string) => void
   // 名前の一覧を名簿に追加する。追加した人数と、すでに名簿にいた人数を返す。
-  addMemberNames: (names: string[]) => { added: number; existing: number }
+  // isAi を true にすると AIプレイヤーとして追加する。
+  addMemberNames: (names: string[], isAi?: boolean) => { added: number; existing: number }
+  // AIプレイヤーを1人追加する（名前は AI1, AI2, … の空いている番号）。
+  addAi: () => void
   // 今の名簿の名前を、指定した名前で保存する（同じ名前があれば上書き）。
   saveList: (listName: string) => void
   // 保存した名簿を読み込む。名簿にいない人は追加し、すでにいる人は出席にする。
@@ -45,7 +48,7 @@ export const useRosterStore = create<RosterStore>()(
       addMembers: (text) => {
         get().addMemberNames(parseNames(text))
       },
-      addMemberNames: (names) => {
+      addMemberNames: (names, isAi = false) => {
         const existing = new Set(get().members.map((m) => m.name))
         const fresh = [...new Set(names.map((n) => n.trim()).filter((n) => n && !existing.has(n)))]
         const already = new Set(names.filter((n) => existing.has(n)))
@@ -53,25 +56,36 @@ export const useRosterStore = create<RosterStore>()(
           members: [
             // すでに名簿にいる人は出席に戻す。
             ...s.members.map((m) => (already.has(m.name) && !m.present ? { ...m, present: true } : m)),
-            ...fresh.map((name) => ({ id: newEventId('m'), name, present: true })),
+            ...fresh.map((name) => ({ id: newEventId('m'), name, present: true, ...(isAi ? { isAi: true } : {}) })),
           ],
         }))
         return { added: fresh.length, existing: already.size }
       },
+      addAi: () => {
+        get().addMemberNames([nextAiName(get().members.map((m) => m.name))], true)
+      },
       saveList: (listName) => {
         const name = listName.trim()
         if (!name) return
-        const names = get().members.map((m) => m.name.trim()).filter((n) => n)
+        const namesOf = (ai: boolean) =>
+          get()
+            .members.filter((m) => !!m.isAi === ai)
+            .map((m) => m.name.trim())
+            .filter((n) => n)
+        const names = namesOf(false)
+        const aiNames = namesOf(true)
         set((s) => {
           const same = s.savedLists.find((l) => l.name === name)
-          if (same) return { savedLists: s.savedLists.map((l) => (l.id === same.id ? { ...l, names } : l)) }
-          return { savedLists: [...s.savedLists, { id: newEventId('ml'), name, names }] }
+          if (same) return { savedLists: s.savedLists.map((l) => (l.id === same.id ? { ...l, names, aiNames } : l)) }
+          return { savedLists: [...s.savedLists, { id: newEventId('ml'), name, names, aiNames }] }
         })
       },
       loadList: (listId) => {
         const list = get().savedLists.find((l) => l.id === listId)
         if (!list) return { added: 0, existing: 0 }
-        return get().addMemberNames(list.names)
+        const humans = get().addMemberNames(list.names)
+        const ais = get().addMemberNames(list.aiNames ?? [], true)
+        return { added: humans.added + ais.added, existing: humans.existing + ais.existing }
       },
       removeList: (listId) => set((s) => ({ savedLists: s.savedLists.filter((l) => l.id !== listId) })),
       renameMember: (id, name) => set((s) => ({ members: s.members.map((m) => (m.id === id ? { ...m, name } : m)) })),
@@ -93,18 +107,25 @@ export const useRosterStore = create<RosterStore>()(
         set((s) => {
           const played = s.games.filter((g) => g.status === 'played').sort((a, b) => a.index - b.index)
           const remaining = Math.max(0, s.plannedGames - played.length)
+          // 人間は参加回数がまんべんなくなるように選び、出席中のAIは毎試合参加させる。
+          const humanIds = s.members.filter((m) => m.present && !m.isAi).map((m) => m.id)
+          const aiIds = new Set(s.members.filter((m) => m.present && m.isAi).map((m) => m.id))
           const plans = planSchedule({
-            memberIds: s.members.filter((m) => m.present).map((m) => m.id),
+            memberIds: humanIds,
             playedGames: played.map((g) => g.participantIds),
             remainingGames: remaining,
             seats: s.seats,
           })
-          const planned: RosterGame[] = plans.map((ids, i) => ({
-            id: newEventId('rg'),
-            index: played.length + i + 1,
-            participantIds: ids,
-            status: 'planned',
-          }))
+          const planned: RosterGame[] = plans.map((ids, i) => {
+            const chosen = new Set([...ids, ...aiIds])
+            return {
+              id: newEventId('rg'),
+              index: played.length + i + 1,
+              // 表示を安定させるため、名簿の順に並べる。
+              participantIds: s.members.filter((m) => chosen.has(m.id)).map((m) => m.id),
+              status: 'planned' as const,
+            }
+          })
           return { games: [...played, ...planned] }
         }),
       toggleParticipant: (gameId, memberId) => {
