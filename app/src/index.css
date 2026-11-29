@@ -90,6 +90,18 @@ button {
   padding: 3px 8px;
 }
 
+/* ファイル選択をボタンと同じ見た目にする（中の input[type=file] は非表示）。 */
+.file-button {
+  display: inline-block;
+  cursor: pointer;
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
+  border: 1px solid var(--btn-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 0.9em;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: default;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planSchedule } from './roster'
+import { planSchedule, parseNames } from './roster'
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i + 1}`)
 const countOf = (games: string[][]) => {
@@ -28,5 +28,14 @@ describe('参加者選出', () => {
     const games = planSchedule({ memberIds: [...ids(20), 'late'], playedGames: played, remainingGames: 1, seats: 13 })
     expect(games[0]).toContain('late')
     for (const id of ['m14', 'm15', 'm16', 'm17', 'm18', 'm19', 'm20']) expect(games[0]).toContain(id)
+  })
+})
+
+describe('parseNames（名前の読み込み）', () => {
+  it('改行・カンマ・読点で区切り、空行と重複を除く', () => {
+    expect(parseNames('山田\n佐藤, 鈴木、田中\n\n山田')).toEqual(['山田', '佐藤', '鈴木', '田中'])
+  })
+  it('Windowsの改行・BOM・箇条書き記号を取り除く', () => {
+    expect(parseNames('﻿・山田\r\n- 佐藤\r\n1. 鈴木\r\n')).toEqual(['山田', '佐藤', '鈴木'])
   })
 })

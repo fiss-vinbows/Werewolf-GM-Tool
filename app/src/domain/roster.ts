@@ -2,6 +2,20 @@
 
 export type RosterMember = { id: string; name: string; present: boolean }
 
+// 「いつものメンバー」として名前を付けて保存した名簿（名前だけを保存する）。
+export type SavedMemberList = { id: string; name: string; names: string[] }
+
+// 改行・カンマ・読点で区切った名前を取り出す（前後の空白と空行は除き、重複は1つにまとめる）。
+// テキストファイルの読み込みにも使うため、行頭のBOMや「・」「-」などの箇条書き記号も取り除く。
+export function parseNames(text: string): string[] {
+  const names = text
+    .replace(/^﻿/, '')
+    .split(/[\r\n,、，]/)
+    .map((s) => s.replace(/^\s*(?:[・\-*]|\d+[.．)）])\s*/, '').trim())
+    .filter((s) => s)
+  return [...new Set(names)]
+}
+
 export type RosterGame = {
   id: string
   index: number // 何戦目か（1始まり）

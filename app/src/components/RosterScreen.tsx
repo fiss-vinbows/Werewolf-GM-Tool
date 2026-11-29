@@ -3,6 +3,8 @@ import { useRosterStore } from '../store/rosterStore'
 import { useGameStore } from '../store/gameStore'
 import { WheelField } from './WheelField'
 import { numberOptions } from './wheelOptions'
+import { parseNames } from '../domain/roster'
+import { downloadTextFile } from '../domain/export'
 
 const GAME_COUNT_OPTIONS = numberOptions(1, 20)
 const SEAT_OPTIONS = numberOptions(1, 14)
@@ -20,6 +22,13 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
   // 一括削除用のチェック
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [pendingBulk, setPendingBulk] = useState(false)
+  // いつものメンバー（保存した名簿）の選択・保存名・削除確認・結果の表示
+  const [listId, setListId] = useState('')
+  const [listName, setListName] = useState('')
+  const [pendingListDelete, setPendingListDelete] = useState<string | null>(null)
+  const [listMessage, setListMessage] = useState<string | null>(null)
+  // 未選択や削除済みのときは先頭の保存名簿を選んでいる扱いにする。
+  const currentListId = r.savedLists.some((l) => l.id === listId) ? listId : (r.savedLists[0]?.id ?? '')
   const selectedIds = r.members.filter((m) => selected.has(m.id)).map((m) => m.id)
   const allSelected = r.members.length > 0 && selectedIds.length === r.members.length
   const toggleSelect = (id: string) =>
@@ -89,6 +98,89 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
           現在の参加者数：<strong>出席{presentCount}人</strong>（名簿{r.members.length}人・欠席{r.members.length - presentCount}人）
         </p>
         <p className="hint">名前を改行またはカンマ区切りで入力して追加します。欠席・途中退出の人は「出席」を外してください。名簿はゲーム記録とは別に保存され、新規ゲームでも消えません。</p>
+
+        <div className="saved-lists">
+          <h3>いつものメンバー</h3>
+          {r.savedLists.length > 0 ? (
+            <div className="row">
+              <select value={currentListId} onChange={(e) => setListId(e.target.value)} aria-label="保存したメンバー">
+                {r.savedLists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}（{l.names.length}人）
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  const list = r.savedLists.find((l) => l.id === currentListId)
+                  if (!list) return
+                  const { added, existing } = r.loadList(list.id)
+                  setListMessage(`「${list.name}」を読み込みました（追加${added}人${existing > 0 ? `・名簿にいた${existing}人は出席に` : ''}）。`)
+                }}
+              >
+                名簿に読み込む
+              </button>
+              {pendingListDelete === currentListId ? (
+                <>
+                  <button
+                    onClick={() => {
+                      r.removeList(currentListId)
+                      setPendingListDelete(null)
+                      setListId('')
+                    }}
+                  >
+                    本当に削除
+                  </button>
+                  <button onClick={() => setPendingListDelete(null)}>やめる</button>
+                </>
+              ) : (
+                <button onClick={() => setPendingListDelete(currentListId)}>保存から削除</button>
+              )}
+            </div>
+          ) : (
+            <p className="hint">まだ保存したメンバーはありません。名簿を作ったあと、下で名前を付けて保存すると、次回からワンタッチで読み込めます。</p>
+          )}
+          <div className="row">
+            <input value={listName} onChange={(e) => setListName(e.target.value)} placeholder="例：いつもの会" style={{ minWidth: 140 }} aria-label="保存する名前" />
+            <button
+              disabled={!listName.trim() || r.members.length === 0}
+              onClick={() => {
+                const name = listName.trim()
+                const overwrite = r.savedLists.some((l) => l.name === name)
+                r.saveList(name)
+                setListId(useRosterStore.getState().savedLists.find((l) => l.name === name)?.id ?? '')
+                setListMessage(`今の名簿（${r.members.length}人）を「${name}」として${overwrite ? '上書き' : ''}保存しました。`)
+                setListName('')
+              }}
+            >
+              今の名簿を保存
+            </button>
+          </div>
+          <div className="row">
+            <label className="file-button">
+              ファイルから読み込む
+              <input
+                type="file"
+                accept=".txt,.csv,text/plain,text/csv"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  const names = parseNames(await file.text())
+                  const { added, existing } = r.addMemberNames(names)
+                  setListMessage(`「${file.name}」から${names.length}人を読み込みました（追加${added}人${existing > 0 ? `・名簿にいた${existing}人は出席に` : ''}）。`)
+                }}
+              />
+            </label>
+            <button disabled={r.members.length === 0} onClick={() => downloadTextFile('参加者名簿.txt', r.members.map((m) => m.name).join('\n') + '\n')}>
+              名簿をファイルに書き出す
+            </button>
+          </div>
+          <p className="hint">ファイルは1行に1人の名前を書いたテキスト（.txt）です。ブラウザの保存データが消えたときや、別の端末へ移すときに使えます。</p>
+          {listMessage && <p>{listMessage}</p>}
+        </div>
+
         <div className="row">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} style={{ flex: 1, minWidth: 200 }} placeholder={'山田\n佐藤\n鈴木'} />
           <button

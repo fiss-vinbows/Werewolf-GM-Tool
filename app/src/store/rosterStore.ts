@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { newEventId } from '../domain/factory'
-import { planSchedule, type RosterGame, type RosterMember } from '../domain/roster'
+import { parseNames, planSchedule, type RosterGame, type RosterMember, type SavedMemberList } from '../domain/roster'
 
 // 参加者名簿と試合の組み合わせ。ゲーム記録とは別に保存し、新規ゲームでも消えない。
 type RosterStore = {
@@ -9,7 +9,16 @@ type RosterStore = {
   plannedGames: number
   seats: number // 1戦あたりの人間の参加人数
   games: RosterGame[]
+  // いつものメンバー（名前を付けて保存した名簿）。名簿をすべて削除しても消えない。
+  savedLists: SavedMemberList[]
   addMembers: (text: string) => void
+  // 名前の一覧を名簿に追加する。追加した人数と、すでに名簿にいた人数を返す。
+  addMemberNames: (names: string[]) => { added: number; existing: number }
+  // 今の名簿の名前を、指定した名前で保存する（同じ名前があれば上書き）。
+  saveList: (listName: string) => void
+  // 保存した名簿を読み込む。名簿にいない人は追加し、すでにいる人は出席にする。
+  loadList: (listId: string) => { added: number; existing: number }
+  removeList: (listId: string) => void
   renameMember: (id: string, name: string) => void
   removeMember: (id: string) => void
   removeMembers: (ids: string[]) => void
@@ -31,16 +40,40 @@ export const useRosterStore = create<RosterStore>()(
       plannedGames: 4,
       seats: 13,
       games: [],
+      savedLists: [],
 
       addMembers: (text) => {
-        const existing = new Set(get().members.map((m) => m.name))
-        const names = text
-          .split(/[\n,、]/)
-          .map((s) => s.trim())
-          .filter((s) => s && !existing.has(s))
-        const unique = [...new Set(names)]
-        set((s) => ({ members: [...s.members, ...unique.map((name) => ({ id: newEventId('m'), name, present: true }))] }))
+        get().addMemberNames(parseNames(text))
       },
+      addMemberNames: (names) => {
+        const existing = new Set(get().members.map((m) => m.name))
+        const fresh = [...new Set(names.map((n) => n.trim()).filter((n) => n && !existing.has(n)))]
+        const already = new Set(names.filter((n) => existing.has(n)))
+        set((s) => ({
+          members: [
+            // すでに名簿にいる人は出席に戻す。
+            ...s.members.map((m) => (already.has(m.name) && !m.present ? { ...m, present: true } : m)),
+            ...fresh.map((name) => ({ id: newEventId('m'), name, present: true })),
+          ],
+        }))
+        return { added: fresh.length, existing: already.size }
+      },
+      saveList: (listName) => {
+        const name = listName.trim()
+        if (!name) return
+        const names = get().members.map((m) => m.name.trim()).filter((n) => n)
+        set((s) => {
+          const same = s.savedLists.find((l) => l.name === name)
+          if (same) return { savedLists: s.savedLists.map((l) => (l.id === same.id ? { ...l, names } : l)) }
+          return { savedLists: [...s.savedLists, { id: newEventId('ml'), name, names }] }
+        })
+      },
+      loadList: (listId) => {
+        const list = get().savedLists.find((l) => l.id === listId)
+        if (!list) return { added: 0, existing: 0 }
+        return get().addMemberNames(list.names)
+      },
+      removeList: (listId) => set((s) => ({ savedLists: s.savedLists.filter((l) => l.id !== listId) })),
       renameMember: (id, name) => set((s) => ({ members: s.members.map((m) => (m.id === id ? { ...m, name } : m)) })),
       removeMember: (id) => get().removeMembers([id]),
       // 一括削除。未実施の試合からも外す（終了済みの試合の記録は残す）。

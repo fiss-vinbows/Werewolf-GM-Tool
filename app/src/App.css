@@ -647,6 +647,22 @@ button {
   margin: 4px 0;
 }
 
+.saved-lists {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px dashed var(--btn-border);
+  border-radius: 6px;
+}
+
+.saved-lists h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.saved-lists .row {
+  margin-bottom: 6px;
+}
+
 .ai-vote-speech {
   margin: 4px 0 6px;
   padding: 6px 10px;
