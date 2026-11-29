@@ -6,6 +6,7 @@ import { centralVoteOrder, decideVote } from './vote'
 import { adoptedMediumResults, villageScores } from './analysis'
 import { LEGACY_AI_PARAMS, type AiParams } from './params'
 import { inferRoles } from './inference'
+import { publicEvidence } from './speechEvidence'
 
 // 13人：p1〜p3 人狼、p4 狂人、p5 予言者、p6 霊媒師、p7 狩人、p8〜p13 村人
 const ROLES: RoleKey[] = ['wolf', 'wolf', 'wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager', 'villager', 'villager', 'villager', 'villager', 'villager']
@@ -632,5 +633,65 @@ describe('投票時の発言', () => {
     const d = decide(g, 'p5', r)
     expect(d.targetId).toBe('p1')
     expect(d.speech).not.toMatch(/予言/)
+  })
+})
+
+describe('発言の根拠（公開情報のみ）', () => {
+  // 1日目：p4（狂人）が予言者CO、p6が霊媒師CO。p4はp11とp9に人狼判定。
+  // 1日目にp9を処刑（霊媒で人間）、2日目にp1を処刑（霊媒で人狼）。p10は2日目にp1ではなくp11へ投票。
+  function scene() {
+    const g = setup('p13', 1)
+    co(g, 'p4', 'seer', 1)
+    co(g, 'p6', 'medium', 1)
+    claim(g, 'seer', 'p4', 'p11', 'wolf', 1)
+    claim(g, 'seer', 'p4', 'p9', 'wolf', 1)
+    const r1 = round(g, 'normal', [['p10', 'p9'], ['p8', 'p9'], ['p12', 'p9'], ['p11', 'p8']])
+    r1.resolved = true
+    r1.executedId = 'p9'
+    kill(g, 'p9', 'execution', 1)
+    g.day = 2
+    claim(g, 'medium', 'p6', 'p9', 'not-wolf', 1)
+    const r2 = round(g, 'normal', [['p10', 'p11'], ['p8', 'p1'], ['p12', 'p1']])
+    r2.resolved = true
+    r2.executedId = 'p1'
+    kill(g, 'p1', 'execution', 2)
+    g.day = 3
+    claim(g, 'medium', 'p6', 'p1', 'wolf', 2)
+    const r3 = round(g)
+    return { g, view: buildAiView(g, 'p13', { currentRoundId: r3.id }), r3 }
+  }
+
+  it('霊媒で人狼と出た人に投票していない・霊媒で人間と出た人に投票した', () => {
+    const { view } = scene()
+    const ev = publicEvidence(view, 'p10')
+    expect(ev.map((e) => e.kind)).toEqual(['missedWolf', 'votedHuman'])
+    expect(ev[0].text).toBe('プレイヤー10さんは2日目、霊媒で人狼と出たプレイヤー1さんではなく、プレイヤー11さんに投票していました。')
+    expect(ev[1].text).toBe('プレイヤー10さんは1日目、霊媒で人間と出たプレイヤー9さんに投票していました。')
+  })
+
+  it('予言者CO者からの人狼判定と、霊媒と食い違う予言結果', () => {
+    const { view } = scene()
+    expect(publicEvidence(view, 'p11').map((e) => e.kind)).toContain('seerBlack')
+    const p4 = publicEvidence(view, 'p4')
+    expect(p4.map((e) => e.kind)).toEqual(['blackOnHuman'])
+    expect(p4[0].text).toBe('プレイヤー4さんが人狼判定を出したプレイヤー9さんは、霊媒で人間でした。')
+  })
+
+  it('霊媒師AIでも、公表されていない自分の霊媒結果は根拠に使わない', () => {
+    const { g } = scene()
+    // p6の公表を消し、AIをp6（霊媒師）にする。p6の実結果（夜の記録）は残る。
+    g.resultClaims = g.resultClaims.filter((c) => c.kind !== 'medium')
+    g.players = g.players.map((p) => ({ ...p, isAi: p.id === 'p6' }))
+    g.nightRecords.push({ day: 2, seer: null, seerSkipped: false, medium: { day: 2, targetId: 'p1', result: 'wolf' }, mediumSkipped: false, bodyguard: null, guardSkipped: false, wolf: null } as never)
+    const view = buildAiView(g, 'p6', { currentRoundId: g.voteRounds[g.voteRounds.length - 1].id })
+    expect(publicEvidence(view, 'p10')).toEqual([])
+  })
+
+  it('投票の発言に根拠が付く', () => {
+    const { g, r3 } = scene()
+    const d = decide(g, 'p13', r3, seq(0.01))
+    const evidence = publicEvidence(buildAiView(g, 'p13', { currentRoundId: r3.id }), d.targetId)
+    for (const e of evidence.slice(0, 2)) expect(d.speech).toContain(e.text)
+    expect(d.speech).not.toContain('決め手はありませんが')
   })
 })

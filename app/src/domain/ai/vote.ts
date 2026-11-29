@@ -25,6 +25,7 @@ import {
 } from './analysis'
 import type { AiView } from './view'
 import { inferRoles } from './inference'
+import { publicEvidence } from './speechEvidence'
 import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
 // 判断方式の版。方針を変えたら上げる（判断履歴の振り返り用）。
@@ -397,9 +398,28 @@ function joinRoller(ctx: Ctx, allowed: PlayerId[]): VoteDecisionResult | null {
   return pick(ctx, pickMost(ctx, targets), 'ローラー対象のうち票の多い人へ重ねる（C-4）', say.roller(roleLabel(roller.role)))
 }
 
+// 発言に足す根拠の最大数（長くなりすぎないようにする）。
+const MAX_EVIDENCE = 2
+
 function pick(ctx: Ctx, targetId: PlayerId, reason: string, speech: SpeechOf): VoteDecisionResult {
   ctx.reasons.push(`${reason} → ${nameOf(ctx.view, targetId)}`)
-  return { targetId, reasons: ctx.reasons, speech: speech(`${nameOf(ctx.view, targetId)}さん`) }
+  return { targetId, reasons: ctx.reasons, speech: composeSpeech(ctx.view, targetId, speech) }
+}
+
+// 投票理由の文に、公開情報から分かる具体的な根拠（予言・霊媒の結果、過去の投票先）を足す。
+// 決め手のないランダム投票でも根拠があれば「決め手はありませんが」を外して根拠を述べる。
+function composeSpeech(view: AiView, targetId: PlayerId, speech: SpeechOf): string {
+  const t = `${nameOf(view, targetId)}さん`
+  // 投票理由の文ですでに言っている根拠は繰り返さない。
+  const covered = speech === say.seerBlack || speech === say.seerPair ? new Set(['seerBlack']) : new Set<string>()
+  const evidence = publicEvidence(view, targetId)
+    .filter((e) => !covered.has(e.kind))
+    .slice(0, MAX_EVIDENCE)
+  if (evidence.length === 0) return speech(t)
+  const reasons = evidence.map((e) => e.text).join('')
+  // 理由の文がない投票（ランダム）は、根拠を先に述べてから「〜に投票します。」で締める。
+  if (speech === say.random || speech === say.plain) return reasons + say.plain(t)
+  return speech(t) + reasons
 }
 
 function pickRandom(ctx: Ctx, ids: PlayerId[]): PlayerId {
