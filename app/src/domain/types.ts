@@ -166,6 +166,8 @@ export type AiVoteDecision = {
   targetId: PlayerId
   // GM用の非公開の判断理由。非公開情報を含み得るため人間プレイヤーには公開しない。
   reasons: string[]
+  // AIが投票時に口に出す発言（公開してよい内容のみ。GMが読み上げる）。古い保存データにはない。
+  speech?: string
   policyVersion: string
   decidedAt: string
   // 判断時点で見えていた当該ラウンドの票数。

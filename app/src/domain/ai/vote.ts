@@ -36,6 +36,34 @@ export type Rng = () => number
 export type VoteDecisionResult = {
   targetId: PlayerId
   reasons: string[]
+  // AIが投票時に口に出す発言（GMが読み上げる想定）。公開してよい内容だけで組み立て、
+  // 人狼・狂人AIの仲間や自分の役職など非公開情報は含めない。
+  speech: string
+}
+
+// 発言文の組み立て。引数は「〇〇さん」の形にした投票先の名前。
+type SpeechOf = (target: string) => string
+
+const say = {
+  plain: (t: string) => `${t}に投票します。`,
+  random: (t: string) => `決め手はありませんが、${t}に投票します。`,
+  forced: (t: string) => `入れたい人はいませんが、選ぶなら${t}です。${t}に投票します。`,
+  wolfCoAlign: (t: string) => `人狼COしている${t}に票を合わせます。票が割れないようにしましょう。`,
+  wolfCo: (t: string) => `人狼COした${t}に投票します。`,
+  wolfCoMost: (t: string) => `票が割れないよう、人狼COした人のうち票の多い${t}に合わせます。`,
+  madCo: (t: string) => `狂人COした${t}に票が入っているので、重ねます。`,
+  sureWolf: (t: string) => `${t}は人狼だと確信しています。${t}に投票します。`,
+  confirmedWolf: (t: string) => `${t}は人狼で確定しているので、${t}に投票します。`,
+  broken: (t: string) => `${t}の予言結果は破綻しているので、${t}に投票します。`,
+  fakeSeer: (t: string) => `${t}の予言結果はおかしいと思います。${t}に投票します。`,
+  roller: (role: string) => (t: string) => `${role}ローラー中なので、${t}に投票します。`,
+  rollerReleased: (t: string) => `ローラーを進めます。票の多い${t}に投票します。`,
+  seerBlack: (t: string) => `予言者から人狼判定が出ている${t}に投票します。`,
+  seerPair: (t: string) => `もう余裕がないので、人狼判定を出した人か出された人のどちらかを処刑したいです。${t}に投票します。`,
+  mediumPair: (t: string) => `霊媒師のどちらかが偽物なので、決め打ちで${t}に投票します。`,
+  mediumBlack: (t: string) => `霊媒結果が割れていて、黒を出した${t}が怪しいと思います。${t}に投票します。`,
+  scores: (t: string) => `これまでの投票の流れを見て、${t}が怪しいと思います。${t}に投票します。`,
+  inference: (t: string) => `これまでの結果と投票の流れから、${t}が一番人狼らしいと思います。${t}に投票します。`,
 }
 
 export type VoteRoundInput = { id: string; kind: VoteRoundKind; candidateIds: PlayerId[] }
@@ -114,17 +142,17 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
     if (wolfCos.length > 0) {
       const max = Math.max(...wolfCos.map((id) => ctx.counts.get(id) ?? 0))
       const t = wolfCos.find((id) => (ctx.counts.get(id) ?? 0) === max)!
-      return pick(ctx, t, '人狼CO者に先行票があるため、票を散らさないよう合わせる（11-6）')
+      return pick(ctx, t, '人狼CO者に先行票があるため、票を散らさないよう合わせる（11-6）', say.wolfCoAlign)
     }
   }
 
   // 1. 確定人狼（自分の人狼結果を最優先。途中得票0でも投票する）。
   const ownWolfTargets = allowed.filter((id) => ownWolfIds.has(id))
-  if (ownWolfTargets.length > 0) return pick(ctx, pickMost(ctx, ownWolfTargets), '自分の予言で人狼と判定した相手へ継続投票（方針C）')
+  if (ownWolfTargets.length > 0) return pick(ctx, pickMost(ctx, ownWolfTargets), '自分の予言で人狼と判定した相手へ継続投票（方針C）', say.sureWolf)
   const cwTargets = allowed.filter((id) => wolves.has(id))
   if (cwTargets.length > 0) {
     const t = pickMost(ctx, cwTargets)
-    return pick(ctx, t, `確定人狼扱い（${wolves.get(t)}）へ投票`)
+    return pick(ctx, t, `確定人狼扱い（${wolves.get(t)}）へ投票`, say.confirmedWolf)
   }
 
   // 1b. パワープレイへの対応（11-6）。村人陣営AI全員（村人・予言者・霊媒師・狩人）に適用する。
@@ -142,10 +170,10 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
     const withVotes = broken.filter((b) => (ctx.counts.get(b.playerId) ?? 0) > 0).map((b) => b.playerId)
     if (withVotes.length > 0) {
       const t = pickMost(ctx, withVotes)
-      return pick(ctx, t, `破綻者へ投票（${broken.find((b) => b.playerId === t)!.reason}）`)
+      return pick(ctx, t, `破綻者へ投票（${broken.find((b) => b.playerId === t)!.reason}）`, say.broken)
     }
     reasons.push(`破綻者（${broken.map((b) => nameOf(view, b.playerId)).join('、')}）は全員0票のため、破綻者以外も含めてランダム（7-3）`)
-    return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票')
+    return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票', say.random)
   }
 
   // 2b. AI視点の偽の予言者（人外確定）。自分の確実な情報なので、先行票がなくても投票する（2026-10-05追加）。
@@ -153,7 +181,7 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
   const fakeTargets = allowed.filter((id) => fakes.has(id))
   if (fakeTargets.length > 0) {
     const t = pickMost(ctx, fakeTargets)
-    return pick(ctx, t, `AI視点で人外確定（${fakes.get(t)}）へ投票`)
+    return pick(ctx, t, `AI視点で人外確定（${fakes.get(t)}）へ投票`, say.fakeSeer)
   }
 
   // 3. 初日から継続中のローラーと、解除済みの破綻者（7-4）。
@@ -167,7 +195,12 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
     reasons.push(`${roleLabel(roller!.role)}ローラーを認識（${roller!.basis}）`)
     const pool = unique([...rollerTargets, ...releasedIds])
     const t = pickMost(ctx, pool)
-    return pick(ctx, t, releasedIds.length > 0 ? 'ローラー対象と解除済みの破綻者のうち票の多い人へ重ねる（7-4）' : 'ローラー対象のうち票の多い人へ重ねる')
+    return pick(
+      ctx,
+      t,
+      releasedIds.length > 0 ? 'ローラー対象と解除済みの破綻者のうち票の多い人へ重ねる（7-4）' : 'ローラー対象のうち票の多い人へ重ねる',
+      rollerTargets.includes(t) ? say.roller(roleLabel(roller!.role)) : say.rollerReleased,
+    )
   }
   // ローラーがない場合は先行票に重ねず、下の重み付きランダムで選ばれやすさを2倍にする（2026-10-04確定）。
 
@@ -182,11 +215,11 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
       const targets = unique(blacks.map((c) => c.targetId)).filter((id) => allowed.includes(id))
       if (targets.length > 0) {
         const t = pickMost(ctx, targets)
-        return pick(ctx, t, `予言者CO者の人狼判定に従う（余裕あり）: ${nameOf(view, t)}`)
+        return pick(ctx, t, `予言者CO者の人狼判定に従う（余裕あり）: ${nameOf(view, t)}`, say.seerBlack)
       }
     } else {
       const pair = unique(blacks.flatMap((c) => [c.speakerId, c.targetId])).filter((id) => allowed.includes(id))
-      if (pair.length > 0) return pick(ctx, pickRandom(ctx, pair), '余裕なしのため、人狼判定を出した人と出された人からランダム')
+      if (pair.length > 0) return pick(ctx, pickRandom(ctx, pair), '余裕なしのため、人狼判定を出した人と出された人からランダム', say.seerPair)
     }
   }
 
@@ -199,11 +232,11 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
     const splits = findMediumSplits(claims, mediums)
     if (splits.length > 0) {
       const mediumPair = mediums.filter((id) => allowed.includes(id))
-      if (margin <= 0 && mediumPair.length > 0) return pick(ctx, pickRandom(ctx, mediumPair), '余裕なしのため霊媒師CO者2人からランダム（決め打ち）')
+      if (margin <= 0 && mediumPair.length > 0) return pick(ctx, pickRandom(ctx, mediumPair), '余裕なしのため霊媒師CO者2人からランダム（決め打ち）', say.mediumPair)
       const blackSpeakers = unique(splits.map((x) => x.blackSpeaker)).filter((id) => allowed.includes(id) && (ctx.counts.get(id) ?? 0) > 0)
       if (blackSpeakers.length > 0) {
         const t = pickMost(ctx, blackSpeakers)
-        return pick(ctx, t, `霊媒結果が割れ、黒を出した${nameOf(view, t)}に先行票があるため重ねる`)
+        return pick(ctx, t, `霊媒結果が割れ、黒を出した${nameOf(view, t)}に先行票があるため重ねる`, say.mediumBlack)
       }
       overrides = new Map(splits.map((x) => [x.executedId, 'not-wolf' as const]))
       reasons.push(`霊媒結果が割れたため、人間結果を基に評価（${splits.map((x) => `${nameOf(view, x.executedId)}は${nameOf(view, x.whiteSpeaker)}の結果`).join('、')}）`)
@@ -217,7 +250,7 @@ function decideVillageSide(ctx: Ctx, margin: number): VoteDecisionResult {
   // 解除済みの破綻者は、村を混乱させた履歴として選ばれやすさを2倍にする（7-4、2026-10-04確定）。
   const releasedSet = new Set(releasedIds)
   const t = weightedPick(ctx, allowed, (id) => Math.pow(2, -(scores.get(id) ?? 0) / ctx.params.weightScale) * (releasedSet.has(id) ? 2 : 1))
-  return pick(ctx, t, scored.length > 0 ? '評価点による重み付きランダム' : 'ランダム投票')
+  return pick(ctx, t, scored.length > 0 ? '評価点による重み付きランダム' : 'ランダム投票', scored.length > 0 ? say.scores : say.random)
 }
 
 // 推理による投票：人狼である確率（狂人である確率も少し加える）が高い人ほど選ばれやすくする。
@@ -237,7 +270,7 @@ function decideByInference(ctx: Ctx, allowed: PlayerId[], released: Set<PlayerId
     const s = Math.max(score(id), 1e-6)
     return Math.pow(s, params.pickSharpness) * ((ctx.counts.get(id) ?? 0) > 0 ? params.votedBonus : 1) * (released.has(id) ? 2 : 1)
   })
-  return pick(ctx, t, '推理で人狼の可能性が高い人へ投票')
+  return pick(ctx, t, '推理で人狼の可能性が高い人へ投票', say.inference)
 }
 
 // 決選投票で全員が投票対象外になった場合、または通常投票で候補が0人の場合（4-4-2・5-5）。
@@ -247,7 +280,7 @@ function forcedVillage(ctx: Ctx): VoteDecisionResult {
   const pool = nonHolders.length > 0 ? nonHolders : ctx.legal
   ctx.reasons.push('投票可能な候補が全員投票対象外のため、例外として除外を解除')
   if (nonHolders.length > 0 && nonHolders.length < ctx.legal.length) ctx.reasons.push('役職者を保護し、役職者でない候補を選ぶ')
-  return pick(ctx, pickRandom(ctx, pool), 'ランダム投票（強制）')
+  return pick(ctx, pickRandom(ctx, pool), 'ランダム投票（強制）', say.forced)
 }
 
 function decideWolf(ctx: Ctx): VoteDecisionResult {
@@ -262,24 +295,24 @@ function decideWolf(ctx: Ctx): VoteDecisionResult {
     ctx.reasons.push(`仲間の${nameOf(view, followee)}が人狼CO（パワープレイの可能性が高い）`)
     const target = followeeVote(view, followee, ctx.round.id)
     // 仲間が別の仲間に投票していても追従する（通常の仲間保護の例外）。
-    if (target && ctx.legal.includes(target)) return pick(ctx, target, `人狼COした仲間${nameOf(view, followee)}の投票先に追従`)
+    if (target && ctx.legal.includes(target)) return pick(ctx, target, `人狼COした仲間${nameOf(view, followee)}の投票先に追従`, say.plain)
     ctx.reasons.push(target ? '追従先が今回の候補にいないため、候補内からランダム' : `${nameOf(view, followee)}の投票を認識できないため、仲間を除いてランダム`)
   }
 
   if (allowed.length === 0) {
     ctx.reasons.push('候補が全員仲間の人狼のため、決選の強制投票として例外的に投票')
-    return pick(ctx, pickRandom(ctx, ctx.legal), 'ランダム投票（強制）')
+    return pick(ctx, pickRandom(ctx, ctx.legal), 'ランダム投票（強制）', say.forced)
   }
   if (allowed.length < ctx.legal.length) ctx.reasons.push('仲間の人狼を投票対象外')
   // 仲間以外の破綻者に先行票があれば重ね、村の投票にまぎれる（C-8、2026-10-04確定）。
   const broken = brokenPlayers(view).filter((b) => allowed.includes(b.playerId) && (ctx.counts.get(b.playerId) ?? 0) > 0)
   if (broken.length > 0) {
     const t = pickMost(ctx, broken.map((b) => b.playerId))
-    return pick(ctx, t, `仲間以外の破綻者（${broken.find((b) => b.playerId === t)!.reason}）に先行票があるため重ねる（C-8）`)
+    return pick(ctx, t, `仲間以外の破綻者（${broken.find((b) => b.playerId === t)!.reason}）に先行票があるため重ねる（C-8）`, say.broken)
   }
   const roll = joinRoller(ctx, allowed)
   if (roll) return roll
-  return pick(ctx, pickRandom(ctx, allowed), followee ? 'ランダム投票（11-4）' : 'ランダム投票（方針C-2）')
+  return pick(ctx, pickRandom(ctx, allowed), followee ? 'ランダム投票（11-4）' : 'ランダム投票（方針C-2）', say.random)
 }
 
 // 狂人AIの人狼扱い（5-4-3）。
@@ -300,7 +333,7 @@ function decideMadman(ctx: Ctx): VoteDecisionResult {
     ctx.reasons.push(`追従モード: 最初の人狼CO者${nameOf(view, followee)}を信用`)
     const target = followeeVote(view, followee, ctx.round.id)
     // 人狼CO者・人狼扱いの人への票でも追従する。追従先が自分なら下のランダムへ。
-    if (target && target !== view.selfId && ctx.legal.includes(target)) return pick(ctx, target, `${nameOf(view, followee)}の投票先に追従`)
+    if (target && target !== view.selfId && ctx.legal.includes(target)) return pick(ctx, target, `${nameOf(view, followee)}の投票先に追従`, say.plain)
     ctx.reasons.push(
       target === view.selfId
         ? '追従先が自分のため、人狼CO者・人狼扱いの人を除いてランダム'
@@ -316,11 +349,11 @@ function decideMadman(ctx: Ctx): VoteDecisionResult {
   if (excludedHere.length > 0) ctx.reasons.push(`人狼扱いで投票対象外: ${excludedHere.map((id) => `${nameOf(view, id)}（${treated.get(id)}）`).join('、')}`)
   if (allowed.length === 0) {
     ctx.reasons.push('候補が全員人狼扱いのため、例外として除外を解除')
-    return pick(ctx, pickRandom(ctx, ctx.legal), 'ランダム投票（強制）')
+    return pick(ctx, pickRandom(ctx, ctx.legal), 'ランダム投票（強制）', say.forced)
   }
   const roll = joinRoller(ctx, allowed)
   if (roll) return roll
-  return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票（5-4-3）')
+  return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票（5-4-3）', say.random)
 }
 
 // 村人AIの人狼CO・狂人COへの対応（11-6）。裏読みはせず、該当がなければnullを返して通常判断へ。
@@ -332,15 +365,15 @@ function decideVillagerAgainstPp(ctx: Ctx, allowed: PlayerId[]): VoteDecisionRes
   if (wolfCos.length > 0) {
     const max = Math.max(...wolfCos.map((id) => ctx.counts.get(id) ?? 0))
     const t = wolfCos.find((id) => (ctx.counts.get(id) ?? 0) === max)!
-    return pick(ctx, t, wolfCos.length > 1 ? '人狼CO者のうち票の多い人へ合わせる（同数なら最初にCOした人）（11-6）' : '人狼CO者へ投票（11-6）')
+    return pick(ctx, t, wolfCos.length > 1 ? '人狼CO者のうち票の多い人へ合わせる（同数なら最初にCOした人）（11-6）' : '人狼CO者へ投票（11-6）', wolfCos.length > 1 ? say.wolfCoMost : say.wolfCo)
   }
   // 狂人CO者：自分より前の票が1票以上あれば重ね、なければランダム。
   const madCos = activeClaimants(view, 'madman').filter((id) => allowed.includes(id))
   if (madCos.length === 0) return null
   const withVotes = madCos.filter((id) => (ctx.counts.get(id) ?? 0) > 0)
-  if (withVotes.length > 0) return pick(ctx, pickMost(ctx, withVotes), '狂人CO者に先行票があるため重ねる（11-6）')
+  if (withVotes.length > 0) return pick(ctx, pickMost(ctx, withVotes), '狂人CO者に先行票があるため重ねる（11-6）', say.madCo)
   ctx.reasons.push(`狂人CO者（${madCos.map((id) => nameOf(view, id)).join('、')}）に先行票がないため、ランダム（11-6）`)
-  return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票')
+  return pick(ctx, pickRandom(ctx, allowed), 'ランダム投票', say.random)
 }
 
 function findMediumSplits(claims: ReturnType<typeof mediumClaims>, mediums: PlayerId[]): { executedId: PlayerId; blackSpeaker: PlayerId; whiteSpeaker: PlayerId }[] {
@@ -361,12 +394,12 @@ function joinRoller(ctx: Ctx, allowed: PlayerId[]): VoteDecisionResult | null {
   const targets = roller.targets.filter((id) => allowed.includes(id))
   if (targets.length === 0) return null
   ctx.reasons.push(`${roleLabel(roller.role)}ローラーを認識（${roller.basis}）`)
-  return pick(ctx, pickMost(ctx, targets), 'ローラー対象のうち票の多い人へ重ねる（C-4）')
+  return pick(ctx, pickMost(ctx, targets), 'ローラー対象のうち票の多い人へ重ねる（C-4）', say.roller(roleLabel(roller.role)))
 }
 
-function pick(ctx: Ctx, targetId: PlayerId, reason: string): VoteDecisionResult {
+function pick(ctx: Ctx, targetId: PlayerId, reason: string, speech: SpeechOf): VoteDecisionResult {
   ctx.reasons.push(`${reason} → ${nameOf(ctx.view, targetId)}`)
-  return { targetId, reasons: ctx.reasons }
+  return { targetId, reasons: ctx.reasons, speech: speech(`${nameOf(ctx.view, targetId)}さん`) }
 }
 
 function pickRandom(ctx: Ctx, ids: PlayerId[]): PlayerId {

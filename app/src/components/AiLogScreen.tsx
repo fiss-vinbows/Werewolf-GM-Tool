@@ -17,6 +17,7 @@ type LogEntry = {
   detail: string | null
   policyVersion: string
   reasons: string[]
+  speech?: string
 }
 
 const VOTE_KIND_LABEL: Record<VoteRoundKind, string> = {
@@ -61,6 +62,7 @@ export function AiLogScreen() {
         detail: `判断時点で見えていた票：${d.visibleVoteCount}票`,
         policyVersion: d.policyVersion,
         reasons: d.reasons,
+        speech: d.speech,
       })
     }
   }
@@ -95,6 +97,7 @@ export function AiLogScreen() {
           `・${e.kindLabel}　${nameOf(e.aiId)} → ${nameOf(e.targetId)}${e.statusLabel ? `（${e.statusLabel}）` : ''}　[${e.policyVersion}]`,
         )
         if (e.detail) lines.push(`　${e.detail}`)
+        if (e.speech) lines.push(`　発言：「${e.speech}」`)
         for (const r of e.reasons) lines.push(`　- ${r}`)
       }
     }
@@ -168,6 +171,7 @@ export function AiLogScreen() {
                   <div className="hint">
                     {e.detail && <>{e.detail}　</>}判断方式：{e.policyVersion}
                   </div>
+                  {e.speech && <div className="ai-log-speech">発言：「{e.speech}」</div>}
                   <details>
                     <summary>判断理由（{e.reasons.length}件）</summary>
                     <ul className="ai-reasons">

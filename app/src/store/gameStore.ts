@@ -737,6 +737,7 @@ export const useGameStore = create<GameStore>()(
             aiId,
             targetId: result.targetId,
             reasons: result.reasons,
+            speech: result.speech,
             policyVersion: AI_VOTE_POLICY_VERSION,
             decidedAt: new Date().toISOString(),
             visibleVoteCount: view.voteRounds.find((r) => r.id === roundId)?.votes.length ?? 0,

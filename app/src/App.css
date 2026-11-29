@@ -647,6 +647,23 @@ button {
   margin: 4px 0;
 }
 
+.ai-vote-speech {
+  margin: 4px 0 6px;
+  padding: 6px 10px;
+  border-left: 3px solid currentColor;
+  background: rgba(127, 127, 127, 0.1);
+  border-radius: 4px;
+}
+
+.ai-vote-speech p {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+}
+
+.ai-log-speech {
+  margin: 2px 0;
+}
+
 .ai-reasons {
   margin: 4px 0;
   padding-left: 1.2em;

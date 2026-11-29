@@ -238,6 +238,12 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
                     <div className="ai-vote-target">
                       投票先: <PlayerName player={target} />
                     </div>
+                    {decision.speech && (
+                      <div className="ai-vote-speech">
+                        <span className="hint">AIの発言（読み上げ用）</span>
+                        <p>「{decision.speech}」</p>
+                      </div>
+                    )}
                     <details>
                       <summary>判断理由（GM専用・非公開）</summary>
                       <ul className="ai-reasons">

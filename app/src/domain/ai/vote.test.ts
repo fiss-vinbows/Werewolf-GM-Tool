@@ -605,3 +605,32 @@ describe('推理（vote-rule-16）', () => {
     expect(inf.pWolf.get('p1')!).toBeGreaterThan(0.7)
   })
 })
+
+describe('投票時の発言', () => {
+  it('発言には投票先の名前が入る', () => {
+    const g = setup('p8', 2)
+    const r = round(g)
+    const d = decide(g, 'p8', r)
+    const name = g.players.find((p) => p.id === d.targetId)!.displayName
+    expect(d.speech).toContain(`${name}さん`)
+    expect(d.speech).toMatch(/投票します。|です。/)
+  })
+
+  it('人狼AIが仲間の人狼COに追従しても、発言で仲間関係を明かさない', () => {
+    const g = setup('p2', 2)
+    co(g, 'p1', 'wolf', 2)
+    const r = round(g, 'normal', [['p1', 'p9']])
+    const d = decide(g, 'p2', r)
+    expect(d.targetId).toBe('p9')
+    expect(d.speech).not.toMatch(/仲間|人狼CO|追従/)
+  })
+
+  it('自分の予言で人狼と判定した相手への投票では、役職を明かさない言い方にする', () => {
+    const g = setup('p5', 2)
+    g.nightRecords.push({ day: 1, seer: { day: 1, targetId: 'p1', result: 'wolf' }, seerSkipped: false, medium: null, mediumSkipped: false, bodyguard: null, guardSkipped: false, wolf: null })
+    const r = round(g)
+    const d = decide(g, 'p5', r)
+    expect(d.targetId).toBe('p1')
+    expect(d.speech).not.toMatch(/予言/)
+  })
+})
