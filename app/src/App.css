@@ -262,6 +262,19 @@ button {
   border-radius: 999px;
 }
 
+/* 予言者CO者からもらった色（投票タブで名前の右側に表示） */
+.seer-marks {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.seer-marks .seer-mark {
+  cursor: default;
+  flex-shrink: 0;
+}
+
 .chip-dragging {
   opacity: 0.35;
 }

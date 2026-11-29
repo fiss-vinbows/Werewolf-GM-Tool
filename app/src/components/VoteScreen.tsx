@@ -3,6 +3,7 @@ import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '../domain/types'
 import { PlayerName } from './PlayerName'
+import { SeerMarks } from './SeerMarks'
 import { isGivingLastWords } from '../domain/speech'
 import { formatWolfResult } from '../domain/resultLabel'
 import { startDragAutoScroll } from './dragAutoScroll'
@@ -282,6 +283,7 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
                   onPointerDown={(e) => startDrag(e, { kind: 'vote', voterId: v.id }, v.displayName, roleColorOf(v))}
                 >
                   <PlayerName player={v} />
+                  <SeerMarks playerId={v.id} />
                 </div>
               </div>
             ))}
@@ -303,6 +305,7 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
                   <span className={`target-name${coOutlineProps(t.id).className}`} style={coOutlineProps(t.id).style} title={coOutlineProps(t.id).title}>
                     <PlayerName player={t} />
                   </span>
+                  <SeerMarks playerId={t.id} />
                   （{votesForTarget.length}票）
                 </div>
                 <div className="chip-row">
