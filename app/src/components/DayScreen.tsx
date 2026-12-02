@@ -4,6 +4,7 @@ import { DEFAULT_ROLE_NAMES, type CoStatus, type ResultClaimKind, type RoleKey }
 import { formatWolfResult } from '../domain/resultLabel'
 import { CoBoard } from './CoBoard'
 import { canSpeak } from '../domain/speech'
+import { AiCoNotice } from './AiCoNotice'
 import { TimerMinutesField } from './WheelField'
 
 const CO_STATUS_LABELS: Record<CoStatus, string> = {
@@ -87,6 +88,8 @@ export function DayScreen({ onGoToVote }: { onGoToVote?: () => void }) {
           {!game.discussionEnded && <button onClick={() => endDiscussion()}>議論を切り上げる</button>}
         </div>
       </section>
+
+      <AiCoNotice context="day" />
 
       <section className="card">
         <h2>役職CO</h2>

@@ -1,0 +1,63 @@
+import { useEffect, useState } from 'react'
+import { useGameStore } from '../store/gameStore'
+import { DEFAULT_ROLE_NAMES } from '../domain/types'
+import { pendingAiCoProposals, type AiCoContext, type AiCoKind } from '../domain/ai/coPlan'
+
+const KIND_LABELS: Record<AiCoKind, string> = {
+  normal: 'CO',
+  counter: '対抗CO',
+  fake: '騙りCO',
+  avoid: '回避CO',
+}
+
+// AIからのCO通知。GMが「発言」を押すとCOとして記録され、GMが口頭で他のプレイヤーに伝える。
+// 通知が出る時期はAIごとにランダム（開口一番・議論の途中・投票中）。
+export function AiCoNotice({ context }: { context: AiCoContext }) {
+  const game = useGameStore((s) => s.game)
+  const addCoRecord = useGameStore((s) => s.addCoRecord)
+
+  // 議論タイマーの進み具合に応じて「議論の途中」のCOを出すため、昼画面では1秒ごとに再評価する。
+  const [, forceTick] = useState(0)
+  useEffect(() => {
+    if (context !== 'day' || !game.dayTimer.running) return
+    const id = setInterval(() => forceTick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [context, game.dayTimer.running])
+
+  const t = game.dayTimer
+  const remainingMs = Math.max(0, t.remainingMs - (t.running && t.startedAt ? Date.now() - new Date(t.startedAt).getTime() : 0))
+  const elapsedRatio = t.durationMs > 0 ? Math.min(1, Math.max(0, 1 - remainingMs / t.durationMs)) : 0
+
+  const proposals = pendingAiCoProposals(game, context, elapsedRatio)
+  if (proposals.length === 0) return null
+  const roleName = (r: keyof typeof DEFAULT_ROLE_NAMES) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+
+  return (
+    <section className="card">
+      <h2>AIからのCO通知（GMが口頭で伝えてください）</h2>
+      {proposals.map((c) => {
+        const ai = game.players.find((p) => p.id === c.aiId)
+        return (
+          <div className="row" key={c.aiId}>
+            <span>
+              <b>AI {ai?.displayName}</b> が <b>{roleName(c.role)}</b> を{KIND_LABELS[c.kind]}します。<span className="hint">{c.reason}</span>
+            </span>
+            <button
+              onClick={() =>
+                addCoRecord({
+                  playerId: c.aiId,
+                  claimedRole: c.role,
+                  day: game.day,
+                  // 投票中のCOは「何票目の後か」も記録する。
+                  afterVoteCount: context === 'vote' ? game.voteEventCounter : null,
+                })
+              }
+            >
+              発言（{roleName(c.role)}COを記録）
+            </button>
+          </div>
+        )
+      })}
+    </section>
+  )
+}

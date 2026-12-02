@@ -8,6 +8,7 @@ import { isGivingLastWords } from '../domain/speech'
 import { formatWolfResult } from '../domain/resultLabel'
 import { startDragAutoScroll } from './dragAutoScroll'
 import { HelpNote } from './HelpNote'
+import { AiCoNotice } from './AiCoNotice'
 
 const ROLE_ORDER: RoleKey[] = ['wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager']
 
@@ -44,6 +45,7 @@ export function VoteScreen({ onGoToNight }: { onGoToNight?: () => void }) {
 
   return (
     <div className="screen">
+      <AiCoNotice context="vote" />
       {rounds.map((round) => (
         <VoteRoundBoard key={round.id} round={round} alivePlayers={alivePlayers} />
       ))}
