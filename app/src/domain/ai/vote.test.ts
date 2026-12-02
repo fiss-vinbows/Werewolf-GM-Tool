@@ -695,3 +695,43 @@ describe('発言の根拠（公開情報のみ）', () => {
     expect(d.speech).not.toContain('決め手はありませんが')
   })
 })
+
+describe('人狼陣営AIは初日の単独CO者に投票しない', () => {
+  // rngを0〜0.99まで振って、投票先の候補を集める。
+  function targets(g: GameState, aiId: PlayerId): Set<PlayerId> {
+    const out = new Set<PlayerId>()
+    for (let i = 0; i < 100; i++) {
+      const r = round(g)
+      out.add(decide(g, aiId, r, seq(i / 100)).targetId)
+      g.voteRounds.pop()
+    }
+    return out
+  }
+  it('人狼AI：初日に単独COした予言者（p5）へは投票しない', () => {
+    const g = setup('p1', 2)
+    co(g, 'p5', 'seer', 1)
+    const t = targets(g, 'p1')
+    expect(t.has('p5')).toBe(false)
+    expect(t.size).toBeGreaterThan(1)
+  })
+  it('狂人AI：初日に単独COした霊媒師（p6）へは投票しない', () => {
+    const g = setup('p4', 2)
+    co(g, 'p6', 'medium', 1)
+    expect(targets(g, 'p4').has('p6')).toBe(false)
+  })
+  it('初日に2人COした役職や、2日目以降の単独COは投票対象になりうる', () => {
+    const g = setup('p1', 2)
+    co(g, 'p5', 'seer', 1)
+    co(g, 'p8', 'seer', 1)
+    co(g, 'p6', 'medium', 2)
+    const t = targets(g, 'p1')
+    expect(t.has('p5') || t.has('p8')).toBe(true)
+    expect(t.has('p6')).toBe(true)
+  })
+  it('候補が単独CO者だけなら例外として除外を解除する', () => {
+    const g = setup('p1', 2)
+    co(g, 'p5', 'seer', 1)
+    const r = round(g, 'runoff1', [], ['p2', 'p5'])
+    expect(decide(g, 'p1', r).targetId).toBe('p5')
+  })
+})

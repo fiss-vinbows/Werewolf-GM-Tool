@@ -18,6 +18,7 @@ import {
   roleLabel,
   seerClaims,
   singleCoHolders,
+  day1SoleClaimants,
   unique,
   villageScores,
   voteCounts,
@@ -29,7 +30,7 @@ import { publicEvidence } from './speechEvidence'
 import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
 // 判断方式の版。方針を変えたら上げる（判断履歴の振り返り用）。
-export const AI_VOTE_POLICY_VERSION = 'vote-rule-16'
+export const AI_VOTE_POLICY_VERSION = 'vote-rule-17'
 
 // 0以上1未満の乱数を返す関数。テストでは固定値を注入する。
 export type Rng = () => number
@@ -287,7 +288,7 @@ function forcedVillage(ctx: Ctx): VoteDecisionResult {
 function decideWolf(ctx: Ctx): VoteDecisionResult {
   const { view } = ctx
   const mates = new Set(view.wolfMateIds)
-  const allowed = ctx.legal.filter((id) => !mates.has(id))
+  let allowed = ctx.legal.filter((id) => !mates.has(id))
 
   // 仲間の人狼が人狼COしていれば、パワープレイとしてその仲間の票に合わせる（11-4・11-5）。
   // 複数の仲間が人狼COした場合は、最初にCOした仲間を追従する（2026-10-04確定）。
@@ -305,6 +306,8 @@ function decideWolf(ctx: Ctx): VoteDecisionResult {
     return pick(ctx, pickRandom(ctx, ctx.legal), 'ランダム投票（強制）', say.forced)
   }
   if (allowed.length < ctx.legal.length) ctx.reasons.push('仲間の人狼を投票対象外')
+  // 初日に1人しかCOしていない役職の単独CO者には投票しない（候補が全員そうなら例外として解除）。
+  allowed = excludeSoleClaimants(ctx, allowed)
   // 仲間以外の破綻者に先行票があれば重ね、村の投票にまぎれる（C-8、2026-10-04確定）。
   const broken = brokenPlayers(view).filter((b) => allowed.includes(b.playerId) && (ctx.counts.get(b.playerId) ?? 0) > 0)
   if (broken.length > 0) {
@@ -314,6 +317,20 @@ function decideWolf(ctx: Ctx): VoteDecisionResult {
   const roll = joinRoller(ctx, allowed)
   if (roll) return roll
   return pick(ctx, pickRandom(ctx, allowed), followee ? 'ランダム投票（11-4）' : 'ランダム投票（方針C-2）', say.random)
+}
+
+// 人狼AIの投票先から、初日の単独CO者を除く。除くと候補が空になる場合は除外しない。
+function excludeSoleClaimants(ctx: Ctx, allowed: PlayerId[]): PlayerId[] {
+  const sole = day1SoleClaimants(ctx.view)
+  const rest = allowed.filter((id) => !sole.has(id))
+  if (rest.length === allowed.length) return allowed
+  const names = allowed.filter((id) => sole.has(id)).map((id) => `${nameOf(ctx.view, id)}（${roleLabel(sole.get(id)!)}）`)
+  if (rest.length === 0) {
+    ctx.reasons.push(`候補が全員初日の単独CO者のため、例外として除外を解除: ${names.join('、')}`)
+    return allowed
+  }
+  ctx.reasons.push(`初日の単独CO者は投票対象外: ${names.join('、')}`)
+  return rest
 }
 
 // 狂人AIの人狼扱い（5-4-3）。
@@ -326,6 +343,8 @@ function decideMadman(ctx: Ctx): VoteDecisionResult {
     if (c.result === 'not-wolf' && seers.includes(c.targetId) && c.targetId !== c.speakerId) treated.set(c.speakerId, '別の予言者CO者に人間結果を出した予言者CO者')
   }
   for (const b of brokenPlayers(view)) if (!treated.has(b.playerId)) treated.set(b.playerId, `破綻者（${b.reason}）`)
+  // 初日に1人しかCOしていない役職の単独CO者には投票しない。
+  for (const [id, role] of day1SoleClaimants(view)) if (!treated.has(id)) treated.set(id, `初日の${roleLabel(role)}単独CO者`)
 
   // パワープレイの追従モード（11-2・11-5）。生存する有効な人狼CO者がいる限り、最初にCOした人に合わせる。
   const wolfCos = wolfCoOrder(view)

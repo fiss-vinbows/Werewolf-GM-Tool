@@ -42,6 +42,17 @@ export function singleCoHolders(view: AiView): Map<PlayerId, RoleKey> {
   return result
 }
 
+// 初日にその役職を名乗り出た人が1人だけ（現在も有効）の単独CO者。人狼陣営のAIは、この人を投票対象にしない。
+// 初日のCO者が複数、または2日目以降に対抗が出た役職は対象外。
+export function day1SoleClaimants(view: AiView): Map<PlayerId, RoleKey> {
+  const result = new Map<PlayerId, RoleKey>()
+  for (const [id, role] of singleCoHolders(view)) {
+    const first = view.coRecords.filter((c) => c.playerId === id && c.claimedRole === role).sort((x, y) => x.eventOrder - y.eventOrder)[0]
+    if (first?.day === 1) result.set(id, role)
+  }
+  return result
+}
+
 export type SeerClaim = { speakerId: PlayerId; targetId: PlayerId; result: 'wolf' | 'not-wolf'; targetDay: number; eventOrder: number }
 
 // 現在有効な予言者CO者による予言結果の公表。

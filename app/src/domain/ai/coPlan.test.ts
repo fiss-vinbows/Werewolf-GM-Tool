@@ -110,12 +110,40 @@ describe('人狼・狂人', () => {
     expect(fakes).toBeGreaterThan(80)
     expect(fakes).toBeLessThan(SEEDS.length)
   })
-  it('狂人は、予言者・霊媒師ともCOが2人いれば騙らない', () => {
-    const g = withAi('madman', 'g0', 3)
-    g.coRecords.push(co('p2', 'seer'), co('p3', 'seer'), co('p4', 'medium'), co('p5', 'medium'))
-    expect(kinds(g, 'vote')).toEqual([])
+  it('予言者が2人COしていても、狂人は3人目として騙ることがある。4人目は騙らない', () => {
+    const make = (s: string, n: number) => {
+      const g = withAi('madman', s, 3)
+      for (let i = 0; i < n; i++) g.coRecords.push(co(`p${i + 2}`, 'seer'))
+      // 霊媒師は騙れない状態（2人CO済み）にして、予言者だけを対象にする。
+      g.coRecords.push(co('p9', 'medium'), co('p10', 'medium'))
+      return g
+    }
+    expect(count((s) => kinds(make(s, 2), 'vote').includes('fake'))).toBeGreaterThan(0)
+    expect(count((s) => kinds(make(s, 3), 'vote').includes('fake'))).toBe(0)
   })
-  it('人狼は、単独COの予言者・霊媒師がいるときだけ対抗して騙る。いなければ潜伏する', () => {
+  it('霊媒師を騙るのは2人目まで（3人目の霊媒師COは本物だけ）', () => {
+    const make = (s: string, n: number, role: RoleKey) => {
+      const g = withAi(role, s, 3)
+      for (let i = 0; i < n; i++) g.coRecords.push(co(`p${i + 2}`, 'medium'))
+      // 予言者は騙れない状態（3人CO済み）にして、霊媒師だけを対象にする。
+      g.coRecords.push(co('p9', 'seer'), co('p10', 'seer'), co('p11', 'seer'))
+      return g
+    }
+    for (const role of ['madman', 'wolf'] as RoleKey[]) {
+      expect(count((s) => kinds(make(s, 1, role), 'vote').includes('fake'))).toBeGreaterThan(0)
+      expect(count((s) => kinds(make(s, 2, role), 'vote').includes('fake'))).toBe(0)
+    }
+    // 本物の霊媒師AIは、すでに2人COしていても3人目としてCOできる。
+    const real = withAi('medium', 'g0', 3)
+    real.coRecords.push(co('p2', 'medium'), co('p3', 'medium'))
+    expect(kinds(real, 'vote')).toEqual(['normal'])
+  })
+  it('予言者・霊媒師・狩人のすべてが上限なら、回避COは狩人にフォールバックする', () => {
+    const g = withVotesOnP1(withAi('wolf', 'g0', 2), 2)
+    g.coRecords.push(co('p2', 'seer'), co('p3', 'seer'), co('p4', 'seer'), co('p5', 'medium'), co('p6', 'medium'))
+    expect(pendingAiCoProposals(g, 'vote').map((c) => [c.role, c.kind])).toEqual([['bodyguard', 'avoid']])
+  })
+  it('人狼は、CO者のいる予言者・霊媒師に対抗して騙る。いなければ潜伏する', () => {
     expect(count((s) => kinds(withAi('wolf', s, 3), 'vote').length > 0)).toBe(0)
     const make = (s: string) => {
       const g = withAi('wolf', s, 2)

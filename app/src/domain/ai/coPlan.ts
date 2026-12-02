@@ -6,6 +6,7 @@
 //  ・狩人は潜伏するが、他者が狩人COしたら（遅れる場合もあるが）対抗COする（counter）。
 //  ・投票が自分に集まったら、狩人は狩人COで、人狼・狂人は役職を騙って回避COする（avoid、即時）。
 //  ・人狼・狂人は、状況が揃えば1〜3日目のどこかで予言者・霊媒師を騙る（fake）。騙らない場合もある。
+//    騙りで出られるのは、予言者は3人目まで、霊媒師は2人目まで（霊媒師の3人目は本物のみ）。
 //  ・村人はCOしない（村騙りは禁止。PP回避の人狼COは別扱い）。
 //
 // ランダム性は「ゲームID＋AI＋用途」から決まる擬似乱数で、再描画・1つ戻る・再読込でも結果が変わらない。
@@ -28,6 +29,15 @@ export type AiCoProposal = {
 const AVOID_VOTE_THRESHOLD = 2
 // 騙りCOを新たに始める最終日。
 const LAST_FAKE_DAY = 3
+// 騙りで出てよい順番の上限（その役職の現在のCO者がこの人数未満のときだけ騙れる）。
+// 予言者は3人目まで、霊媒師は2人目まで（3人目の霊媒師COは本物の霊媒師のときだけ）。
+const FAKE_LIMIT: Partial<Record<RoleKey, number>> = { seer: 3, medium: 2 }
+
+// その役職を今から騙ってよいか（上限未満か）。
+function canFake(game: GameState, role: RoleKey, selfId: PlayerId): boolean {
+  const limit = FAKE_LIMIT[role]
+  return limit === undefined || activeClaimants(game, role, selfId).length < limit
+}
 
 // 日の中でのCO時期。opening=昼画面を開いてすぐ、mid=議論がある程度進んでから、vote=投票中。
 type Slot = { kind: 'opening' } | { kind: 'mid'; threshold: number } | { kind: 'vote' }
@@ -83,7 +93,8 @@ function activeClaimants(game: GameState, role: RoleKey, excludeId: PlayerId): P
 
 // 騙る役職の選択（回避CO用）：現在のCO者が最も少ない役職（同数なら 狩人 → 霊媒師 → 予言者）。
 function pickFakeRole(game: GameState, selfId: PlayerId): RoleKey {
-  const order: RoleKey[] = ['bodyguard', 'medium', 'seer']
+  const order: RoleKey[] = ['bodyguard', 'medium', 'seer'].filter((r) => canFake(game, r as RoleKey, selfId)) as RoleKey[]
+  if (order.length === 0) return 'bodyguard'
   return order.map((r) => ({ r, n: activeClaimants(game, r, selfId).length })).sort((a, b) => a.n - b.n)[0].r
 }
 
@@ -164,18 +175,20 @@ function propose(game: GameState, aiId: PlayerId, role: RoleKey): Candidate | nu
   const prefs: RoleKey[] = roll(game, aiId, 'fakePref') < (role === 'madman' ? 0.65 : 0.5) ? ['seer', 'medium'] : ['medium', 'seer']
   const label = (r: RoleKey) => (r === 'seer' ? '予言者' : '霊媒師')
   if (role === 'madman') {
-    // 狂人：CO者が2人未満の役職を騙る（人狼側の割れを作る）。
+    // 狂人：上限（予言者3人・霊媒師2人）に達していない役職を騙る（人狼側の割れを作る）。
     for (const r of prefs) {
-      if (activeClaimants(game, r, aiId).length < 2) {
-        return { proposal: { aiId, role: r, kind: 'fake', reason: `${label(r)}COが2人未満のため、${label(r)}を騙ります（騙り）。` }, slot }
+      if (canFake(game, r, aiId)) {
+        const n = activeClaimants(game, r, aiId).length
+        return { proposal: { aiId, role: r, kind: 'fake', reason: `${label(r)}COが${n}人のため、${n + 1}人目として${label(r)}を騙ります（騙り）。` }, slot }
       }
     }
     return null
   }
-  // 人狼：単独COの予言者・霊媒師が確定白扱いになるのを防ぐため、対抗して騙る。
+  // 人狼：すでにCO者がいる予言者・霊媒師に対抗して騙る（単独COが確定白扱いになるのを防ぐ）。上限まで。
   for (const r of prefs) {
-    if (activeClaimants(game, r, aiId).length === 1) {
-      return { proposal: { aiId, role: r, kind: 'fake', reason: `${label(r)}が単独COのため、対抗して騙ります（騙り）。` }, slot }
+    const n = activeClaimants(game, r, aiId).length
+    if (n >= 1 && canFake(game, r, aiId)) {
+      return { proposal: { aiId, role: r, kind: 'fake', reason: `${label(r)}COが${n}人いるため、${n + 1}人目として対抗して騙ります（騙り）。` }, slot }
     }
   }
   return null
