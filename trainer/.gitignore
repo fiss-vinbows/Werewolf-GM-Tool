@@ -1,0 +1,6 @@
+node_modules
+dist
+release
+# 学習の保存データ（途中経過・ネットワーク・試合のログ）は個人のPC内だけに置く
+trainer-data/
+*.log
