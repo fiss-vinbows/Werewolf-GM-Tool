@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { FLICK_THRESHOLD_PX, flickDirection } from './flickDirection'
+import { FLICK_THRESHOLD_PX, flickDirection, pickFlickDir } from './flickDirection'
+
+describe('pickFlickDir', () => {
+  const items = [
+    { dir: 'n' as const },
+    { dir: 'ne' as const, small: true },
+    { dir: 'e' as const },
+  ]
+
+  it('真下に選択肢があればそれを選ぶ（小さい選択肢も含む）', () => {
+    expect(pickFlickDir('ne', 'n', items)).toBe('ne')
+    expect(pickFlickDir('e', 'ne', items)).toBe('e')
+  })
+
+  it('真下に何もなければ向きで選ぶ', () => {
+    expect(pickFlickDir(null, 'n', items)).toBe('n')
+  })
+
+  it('小さい選択肢は向きだけでは選ばない', () => {
+    expect(pickFlickDir(null, 'ne', items)).toBeNull()
+  })
+
+  it('選択肢のない向き・ずらしていないときは何も選ばない', () => {
+    expect(pickFlickDir(null, 'sw', items)).toBeNull()
+    expect(pickFlickDir(null, null, items)).toBeNull()
+  })
+})
 
 describe('flickDirection', () => {
   it('ずらしが小さいときは方向なし（クリック扱い）', () => {

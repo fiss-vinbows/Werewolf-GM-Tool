@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { flickDirection, type FlickDir } from './flickDirection'
+import { flickDirection, pickFlickDir, type FlickDir } from './flickDirection'
 
 // クイックCOシステムの選択メニュー（スマートフォンのフリック入力のような操作）。
 // 押した位置を中心に、周りの8方向に選択肢を出す。
@@ -56,10 +56,11 @@ export function FlickMenu({
   useEffect(() => {
     // 選択肢の上にあればその方向。画面の端でメニューが内側へずれて表示されることがあるため、
     // 見た目の位置を優先し、選択肢の上でなければ押した位置からの向きで決める。
+    // ただし小さく表示した選択肢は、表示された範囲に乗せたときだけ選ぶ（pickFlickDir）。
     const resolve = (e: PointerEvent): FlickDir | null => {
       const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-flickdir]') as HTMLElement | null
-      const dir = (el?.dataset.flickdir as FlickDir | undefined) ?? flickDirection(e.clientX - x, e.clientY - y)
-      return dir && itemsRef.current.some((i) => i.dir === dir) ? dir : null
+      const over = (el?.dataset.flickdir as FlickDir | undefined) ?? null
+      return pickFlickDir(over, flickDirection(e.clientX - x, e.clientY - y), itemsRef.current)
     }
     const move = (e: PointerEvent) => setHover(resolve(e))
     const up = (e: PointerEvent) => {
