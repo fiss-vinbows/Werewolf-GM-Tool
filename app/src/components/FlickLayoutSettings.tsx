@@ -26,7 +26,7 @@ const CELL_POS: Record<FlickDir, [number, number]> = {
 
 const EDIT_COLOR = '#7f8c8d'
 
-// 設定画面：フリック入力式のCOメニューで、8方向それぞれに何を置くかを選ぶ。
+// 設定画面：クイックCOシステム（フリック入力式のCOメニュー）で、8方向それぞれに何を置くかを選ぶ。
 // ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わる（同じものが2か所に並ばない）。
 export function FlickLayoutSettings() {
   const layout = useUiStore((s) => s.flickCoLayout)
@@ -39,10 +39,11 @@ export function FlickLayoutSettings() {
 
   return (
     <section className="card">
-      <h2>COメニュー（フリック入力式）の配置</h2>
+      <h2>クイックCOの配置</h2>
       <p className="hint">
-        昼にプレイヤーの名前を押したときに出るメニューで、8方向それぞれに何を置くかを選びます。ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わります。
-        撤回・誤記取消は、その人がCOしているときだけ表示されます。
+        クイックCOは、昼にプレイヤーの名前を押したままにすると出るメニューです。押したまま方向へずらして離すと、その方向の内容を記録します（離すと必ず閉じます）。
+        ここでは8方向それぞれに何を置くかを選びます。ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わります。
+        撤回・誤記取消は、その人がCOしているときだけ表示されます。人狼・狂人のCOは使う場面が限られるので、メニューでは小さく表示されます。
       </p>
       <div className="flick-settings-grid">
         <div className="flick-settings-center" style={{ gridColumn: 2, gridRow: 2 }}>

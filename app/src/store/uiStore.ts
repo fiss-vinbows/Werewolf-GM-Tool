@@ -12,7 +12,7 @@ type UiStore = {
   // 開発用：音声入力の試作（段階1）のタブを表示するか。
   showVoiceLab: boolean
   setShowVoiceLab: (show: boolean) => void
-  // フリック入力式のCOメニューの配置（デスクトップ版の昼で使う）。
+  // クイックCOシステム（フリック入力式のCOメニュー）の配置（デスクトップ版の昼で使う）。
   flickCoLayout: FlickCoLayout
   setFlickCoLayout: (layout: FlickCoLayout) => void
 }

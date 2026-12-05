@@ -34,9 +34,13 @@ type CoBoardProps = {
   hideTrueRoles?: boolean
   // 各プレイヤーの欄の下に追加で表示する内容（デスクトップ版の実役職の札など）。
   renderExtra?: (p: Player) => React.ReactNode
+  // 各プレイヤーの欄の先頭（名前の左）に表示する内容（デスクトップ版の実役職の札など）。
+  renderLead?: (p: Player) => React.ReactNode
+  // 'seats' のときにプレイヤー番号を表示するか（省略時は表示）。
+  showSeatNumbers?: boolean
   // 'seats' のときの並べ方（省略時は番号順）。
   playerOrder?: (a: Player, b: Player) => number
-  // 名前を押すとフリック入力式のメニューが出て、COする役職を選べるようにする。
+  // クイックCOシステム：名前を押したままにするとフリック入力式のメニューが出て、方向へずらして離すとCOを記録する。
   flickCo?: boolean
 }
 
@@ -45,7 +49,15 @@ const FLICK_EDIT_COLOR = '#7f8c8d'
 
 // 役職ラベルをプレイヤーへドラッグしてCOを記録する。
 // 元の実役職は色分けした領域で表示し、公開されているCOラベルとは別データとして扱う（4-3）。
-export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderExtra, playerOrder, flickCo = false }: CoBoardProps = {}) {
+export function CoBoard({
+  layout = 'role-areas',
+  hideTrueRoles = false,
+  renderExtra,
+  renderLead,
+  showSeatNumbers = true,
+  playerOrder,
+  flickCo = false,
+}: CoBoardProps = {}) {
   const game = useGameStore((s) => s.game)
   const addCoRecord = useGameStore((s) => s.addCoRecord)
   const changeCoRecord = useGameStore((s) => s.changeCoRecord)
@@ -154,6 +166,7 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
         data-playerdrop={p.id}
         className={`player-drop-target${hoverPlayerId === p.id ? ' drop-hover' : ''}${!p.alive ? ' player-dead' : ''}`}
       >
+        {renderLead?.(p)}
         <div className="player-seer-row">
           {twoIconKind && interactive ? (
             <span
@@ -179,7 +192,7 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
             style={activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined}
             title={
               flickCo
-                ? `${activeCo ? `CO: ${roleName(activeCo.claimedRole)}。` : ''}押してCOする役職を選ぶ（押したまま方向へずらして離しても選べます）`
+                ? `${activeCo ? `CO: ${roleName(activeCo.claimedRole)}。` : ''}クイックCO：押したまま、COする役職の方向へずらして離す`
                 : activeCo
                   ? `CO: ${roleName(activeCo.claimedRole)}（押すと撤回・誤記取り消し）`
                   : undefined
@@ -285,7 +298,7 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
             .sort(playerOrder ?? ((a, b) => a.registrationOrder - b.registrationOrder))
             .map((p) => (
               <li key={p.id} className="co-seat-row">
-                <span className="co-seat-no">{p.registrationOrder}</span>
+                {showSeatNumbers && <span className="co-seat-no">{p.registrationOrder}</span>}
                 <PlayerCard p={p} />
               </li>
             ))}
@@ -334,7 +347,9 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
             if (activeCo) items.push({ dir, label: '誤記取消', color: FLICK_EDIT_COLOR, onSelect: () => eraseCoRecord(activeCo.id) })
           } else if (speakable && activeCo?.claimedRole !== action) {
             // 今COしている役職は選んでも何も起きないので出さない。
-            items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], onSelect: () => recordCo(p.id, action) })
+            // 人狼・狂人のCOは特定の状況でしか使わないので小さく出す（押し間違いを減らす）。
+            const small = action === 'wolf' || action === 'madman'
+            items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], small, onSelect: () => recordCo(p.id, action) })
           }
         }
         return <FlickMenu x={flick.x} y={flick.y} centerLabel={p.displayName} items={items} onClose={closeFlick} />

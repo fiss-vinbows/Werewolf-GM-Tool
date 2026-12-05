@@ -4,21 +4,23 @@ import { SeerMarks } from '@app/components/SeerMarks'
 import { CoBoard } from '@app/components/CoBoard'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type RoleKey } from '@app/domain/types'
-import { useState } from 'react'
 import { comparePlayers, type PlayerSortMode } from '../playerOrder'
+import { useDesktopUiStore } from '../desktopUiStore'
+import { ToggleSwitch } from './ToggleSwitch'
 
 const SORT_OPTIONS: { key: PlayerSortMode; label: string }[] = [
   { key: 'seat', label: '番号順' },
   { key: 'role', label: '役職順' },
 ]
 
-// 左の参加者一覧：席順に、実役職・CO・もらった予言結果・今日の投票先を1行ずつ並べる。
-// 参加者に画面を見られるときのため、実役職は隠せる（hideRoles）。
-export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boolean; onToggleHideRoles: () => void }) {
+// 左の参加者一覧：1人1行で、実役職（名前の左）・名前・CO・もらった予言結果・今日の投票先を並べる。
+// 実役職とプレイヤー番号は、上のスイッチで表示・非表示を切り替えられる（参加者に画面を見られるとき用）。
+export function PlayerPanel() {
   const game = useGameStore((s) => s.game)
-  const [sortChoice, setSortChoice] = useState<PlayerSortMode>('seat')
+  const ui = useDesktopUiStore()
+  const hideRoles = !ui.showRoles
   // 実役職を隠しているときに役職順で並べると役職が分かってしまうので、番号順に固定する。
-  const sortMode: PlayerSortMode = hideRoles ? 'seat' : sortChoice
+  const sortMode: PlayerSortMode = hideRoles ? 'seat' : ui.sortMode
   const compare = comparePlayers(sortMode)
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const players = [...game.players].sort(compare)
@@ -36,14 +38,31 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
   // 昼（議論中）だけ、左の一覧でCO・結果を記録する。投票中のCOは投票画面で「何票目の後か」と一緒に記録する。
   const coMode = game.phase === 'day' && !game.finished
 
+  // 名前の左に出す実役職の札。役職が未確定の人は空けて、名前の位置を揃える。
+  const roleTag = (p: Player) =>
+    hideRoles ? null : (
+      <span
+        className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}`}
+        style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined}
+        title="実役職"
+      >
+        {p.actualRole ? roleName(p.actualRole) : '－'}
+      </span>
+    )
+
   return (
     <aside className="dt-panel dt-players">
       <div className="dt-panel-head">
         <h2>参加者</h2>
-        <label className="dt-toggle" title="参加者に画面を見られるときに、実役職を隠します">
-          <input type="checkbox" checked={hideRoles} onChange={onToggleHideRoles} />
-          実役職を隠す
-        </label>
+        <div className="dt-switches">
+          <ToggleSwitch
+            label="実役職"
+            checked={ui.showRoles}
+            onChange={ui.setShowRoles}
+            title="参加者に画面を見られるときは消してください（判定の丸の縁の色も灰色になります）"
+          />
+          <ToggleSwitch label="番号" checked={ui.showSeatNumbers} onChange={ui.setShowSeatNumbers} title="プレイヤー番号を表示する" />
+        </div>
       </div>
       <div className="dt-panel-sub">
         <p className="dt-summary">
@@ -56,8 +75,8 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
               key={o.key}
               className={sortMode === o.key ? 'active' : ''}
               disabled={o.key === 'role' && hideRoles}
-              title={o.key === 'role' && hideRoles ? '実役職を隠している間は使えません' : undefined}
-              onClick={() => setSortChoice(o.key)}
+              title={o.key === 'role' && hideRoles ? '実役職を消している間は使えません' : undefined}
+              onClick={() => ui.setSortMode(o.key)}
             >
               {o.label}
             </button>
@@ -65,52 +84,43 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
         </div>
       </div>
       {coMode ? (
-        // 昼は、この一覧がそのままCOボードになる（役職ラベル・白丸／黒丸をドラッグしてCO・結果を記録）。
+        // 昼は、この一覧がそのままCOボードになる（役職ラベル・白丸／黒丸のドラッグ、クイックCOで記録）。
         <CoBoard
           layout="seats"
           playerOrder={compare}
+          showSeatNumbers={ui.showSeatNumbers}
           flickCo
           hideTrueRoles={hideRoles}
-          renderExtra={(p) =>
-            !hideRoles && p.actualRole ? (
-              <span className="dt-tag dt-tag-small" style={{ background: ROLE_COLORS[p.actualRole] }} title="実役職">
-                {roleName(p.actualRole)}
-              </span>
-            ) : null
-          }
+          renderLead={roleTag}
         />
       ) : (
-      <ol className="dt-player-list">
-        {players.map((p) => {
-          const co = activeCo(p)
-          const vote = voteOf(p)
-          const target = vote ? game.players.find((q) => q.id === vote.targetId) : undefined
-          return (
-            <li key={p.id} className={`dt-player${p.alive ? '' : ' dt-player-dead'}`}>
-              <span className="dt-seat">{p.registrationOrder}</span>
-              <span className="dt-player-main">
-                <span className="dt-player-name">
-                  <PlayerName player={p} />
-                  <SeerMarks playerId={p.id} />
+        <ol className="dt-player-list">
+          {players.map((p) => {
+            const co = activeCo(p)
+            const vote = voteOf(p)
+            const target = vote ? game.players.find((q) => q.id === vote.targetId) : undefined
+            return (
+              <li key={p.id} className={`dt-player${p.alive ? '' : ' dt-player-dead'}`}>
+                {ui.showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
+                <span className="dt-player-main">
+                  {roleTag(p)}
+                  <span className="dt-player-name">
+                    <PlayerName player={p} />
+                    <SeerMarks playerId={p.id} />
+                  </span>
+                  <span className="dt-player-tags">
+                    {co && (
+                      <span className="dt-tag dt-tag-co" style={{ borderColor: ROLE_COLORS[co.claimedRole] }} title="CO">
+                        {roleName(co.claimedRole)}CO
+                      </span>
+                    )}
+                    {target && <span className="dt-vote" title="今日の投票先">→ {target.displayName}</span>}
+                  </span>
                 </span>
-                <span className="dt-player-tags">
-                  {!hideRoles && p.actualRole && (
-                    <span className="dt-tag" style={{ background: ROLE_COLORS[p.actualRole] }} title="実役職">
-                      {roleName(p.actualRole)}
-                    </span>
-                  )}
-                  {co && (
-                    <span className="dt-tag dt-tag-co" style={{ borderColor: ROLE_COLORS[co.claimedRole] }} title="CO">
-                      {roleName(co.claimedRole)}CO
-                    </span>
-                  )}
-                  {target && <span className="dt-vote" title="今日の投票先">→ {target.displayName}</span>}
-                </span>
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+              </li>
+            )
+          })}
+        </ol>
       )}
     </aside>
   )

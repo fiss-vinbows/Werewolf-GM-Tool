@@ -11,6 +11,8 @@ import { InfoScreen } from '@app/components/InfoScreen'
 import { FlickLayoutSettings } from '@app/components/FlickLayoutSettings'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { PlayerPanel } from './components/PlayerPanel'
+import { PanelResizer } from './components/PanelResizer'
+import { useDesktopUiStore } from './desktopUiStore'
 import { SidePanel } from './components/SidePanel'
 import { DataScreen } from './components/DataScreen'
 
@@ -62,7 +64,7 @@ export default function App() {
   const setPhase = useGameStore((s) => s.setPhase)
   const undo = useGameStore((s) => s.undo)
   const [view, setView] = useState<View>(() => viewForPhase(game.phase, game.finished))
-  const [hideRoles, setHideRoles] = useState(false)
+  const panelWidth = useDesktopUiStore((s) => s.playerPanelWidth)
 
   // 場面が進んだら（夜→次の日など）中央の画面も追従する。
   useEffect(() => {
@@ -127,8 +129,9 @@ export default function App() {
         </nav>
       </header>
 
-      <div className="dt-body">
-        <PlayerPanel hideRoles={hideRoles} onToggleHideRoles={() => setHideRoles((h) => !h)} />
+      <div className="dt-body" style={{ gridTemplateColumns: `${panelWidth}px 6px minmax(0, 1fr) minmax(300px, 380px)` }}>
+        <PlayerPanel />
+        <PanelResizer />
 
         <main className="dt-panel dt-center">
           {view === 'roster' && <RosterScreen onApplied={() => setView('players')} />}

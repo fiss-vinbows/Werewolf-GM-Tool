@@ -7,6 +7,7 @@ import { useRosterStore } from '@app/store/rosterStore'
 import { useUiStore } from '@app/store/uiStore'
 import type { GameState } from '@app/domain/types'
 import { desktopApi } from './platform'
+import { useDesktopUiStore } from './desktopUiStore'
 
 const WRITE_DELAY_MS = 400
 
@@ -60,12 +61,12 @@ export function archiveContent(game: GameState): string {
   return JSON.stringify({ ...game, history: [] }, null, 2)
 }
 
-// 3つのストア（試合・参加者名簿・表示設定）の保存先をファイルに切り替え、ファイルから読み直す。
+// 4つのストア（試合・参加者名簿・表示設定・デスクトップ版の表示設定）の保存先をファイルに切り替え、ファイルから読み直す。
 // ファイルがまだない初回は、今の状態をそのまま使う。
 export async function setupFilePersistence() {
   const storage = createJSONStorage(() => fileStateStorage)
-  for (const store of [useGameStore, useRosterStore, useUiStore]) {
-    // 3つのストアは状態の型が違うが、保存先の差し替えだけなので型を緩めて扱う。
+  for (const store of [useGameStore, useRosterStore, useUiStore, useDesktopUiStore]) {
+    // ストアごとに状態の型が違うが、保存先の差し替えだけなので型を緩めて扱う。
     const p = store.persist as unknown as { setOptions: (o: { storage: typeof storage }) => void; rehydrate: () => Promise<void> }
     p.setOptions({ storage })
     await p.rehydrate()

@@ -1,4 +1,4 @@
-// フリック入力式のCOメニューで、8方向それぞれに何を置くか（設定で変更できる）。
+// クイックCOシステム（フリック入力式のCOメニュー）で、8方向それぞれに何を置くか（設定で変更できる）。
 import type { FlickDir } from '../components/flickDirection'
 import type { RoleKey } from './types'
 

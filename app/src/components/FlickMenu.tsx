@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { flickDirection, type FlickDir } from './flickDirection'
 
-// スマートフォンのフリック入力のような選択メニュー。
+// クイックCOシステムの選択メニュー（スマートフォンのフリック入力のような操作）。
 // 押した位置を中心に、周りの8方向に選択肢を出す。
-//  ・押したまま選びたい方向へずらして離す（フリック）→ その方向の選択肢を選ぶ
-//  ・ずらさずに離す（クリック・タップ）→ メニューが開いたままになるので、選択肢をクリックして選ぶ
-//  ・中央・メニューの外を押す、または Esc キー → 何も選ばずに閉じる
+//  ・押したまま選びたい方向へずらして離す → その方向の選択肢を選ぶ
+//  ・ずらさずに離す／選択肢のない方向で離す／Esc キー → 何も選ばずに閉じる
+// 押しっぱなしの間だけ選べる（離したら必ず閉じる）。うっかりクリックしただけで記録されないようにするため。
 
 export type FlickItem = {
   dir: FlickDir
   label: string
   color?: string
+  // 特定の状況でしか使わない選択肢（人狼・狂人のCOなど）は小さく表示する。
+  small?: boolean
   onSelect: () => void
 }
 
@@ -43,47 +45,44 @@ export function FlickMenu({
   onClose: () => void
 }) {
   const [hover, setHover] = useState<FlickDir | null>(null)
-  // true：押したまま（フリック中）。false：離したあと、クリックで選ぶ状態。
-  const [pressing, setPressing] = useState(true)
+  // 押している間に記録が増えても最新の選択肢・閉じる処理を使うよう、描画後に控えておく。
   const itemsRef = useRef(items)
-  itemsRef.current = items
-
-  const pick = (dir: FlickDir | null) => {
-    const item = dir ? itemsRef.current.find((i) => i.dir === dir) : undefined
-    onClose()
-    item?.onSelect()
-  }
-
-  // 押したままの間は、指・マウスの動きで方向を決める。
+  const onCloseRef = useRef(onClose)
   useEffect(() => {
-    if (!pressing) return
-    const move = (e: PointerEvent) => setHover(flickDirection(e.clientX - x, e.clientY - y))
+    itemsRef.current = items
+    onCloseRef.current = onClose
+  })
+
+  useEffect(() => {
+    // 選択肢の上にあればその方向。画面の端でメニューが内側へずれて表示されることがあるため、
+    // 見た目の位置を優先し、選択肢の上でなければ押した位置からの向きで決める。
+    const resolve = (e: PointerEvent): FlickDir | null => {
+      const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-flickdir]') as HTMLElement | null
+      const dir = (el?.dataset.flickdir as FlickDir | undefined) ?? flickDirection(e.clientX - x, e.clientY - y)
+      return dir && itemsRef.current.some((i) => i.dir === dir) ? dir : null
+    }
+    const move = (e: PointerEvent) => setHover(resolve(e))
     const up = (e: PointerEvent) => {
-      const dir = flickDirection(e.clientX - x, e.clientY - y)
-      if (dir) pick(dir)
-      else {
-        setPressing(false)
-        setHover(null)
-      }
+      const dir = resolve(e)
+      const item = dir ? itemsRef.current.find((i) => i.dir === dir) : undefined
+      onCloseRef.current()
+      item?.onSelect()
+    }
+    const cancel = () => onCloseRef.current()
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancel()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', onClose)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', onClose)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pressing, x, y])
-
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [onClose])
+  }, [x, y])
 
   // 画面の端で切れないよう、中心を画面の内側に寄せる。
   const half = CELL * 1.5
@@ -91,28 +90,25 @@ export function FlickMenu({
   const cy = Math.min(Math.max(y, half + 4), window.innerHeight - half - 4)
 
   return (
-    <>
-      {!pressing && <div className="menu-backdrop" onClick={onClose} />}
-      <div
-        className={`flick-menu${pressing ? ' flick-pressing' : ''}`}
-        style={{ left: cx - half, top: cy - half, gridTemplateColumns: `repeat(3, ${CELL}px)`, gridAutoRows: `${CELL}px` }}
-        role="menu"
-      >
-        <div className="flick-center" style={{ gridColumn: 2, gridRow: 2 }} onClick={onClose} title="閉じる">
-          {centerLabel}
-        </div>
-        {items.map((item) => (
-          <button
-            key={item.dir}
-            role="menuitem"
-            className={`flick-item${hover === item.dir ? ' flick-hover' : ''}`}
-            style={{ gridColumn: GRID[item.dir][0], gridRow: GRID[item.dir][1], ['--flick-color' as string]: item.color ?? '#6a5acd' }}
-            onClick={() => pick(item.dir)}
-          >
-            {item.label}
-          </button>
-        ))}
+    <div
+      className="flick-menu"
+      style={{ left: cx - half, top: cy - half, gridTemplateColumns: `repeat(3, ${CELL}px)`, gridAutoRows: `${CELL}px` }}
+      role="menu"
+    >
+      <div className="flick-center" style={{ gridColumn: 2, gridRow: 2 }}>
+        {centerLabel}
       </div>
-    </>
+      {items.map((item) => (
+        <div
+          key={item.dir}
+          role="menuitem"
+          data-flickdir={item.dir}
+          className={`flick-item${item.small ? ' flick-item-small' : ''}${hover === item.dir ? ' flick-hover' : ''}`}
+          style={{ gridColumn: GRID[item.dir][0], gridRow: GRID[item.dir][1], ['--flick-color' as string]: item.color ?? '#6a5acd' }}
+        >
+          {item.label}
+        </div>
+      ))}
+    </div>
   )
 }

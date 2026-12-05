@@ -960,7 +960,7 @@ button {
   border-color: #6a5acd;
 }
 
-/* フリック入力式のメニュー（FlickMenu）：押した位置を中心に3×3のマスで選択肢を出す。 */
+/* クイックCOシステムのメニュー（FlickMenu）：押した位置を中心に3×3のマスで選択肢を出す。 */
 .flick-menu {
   position: fixed;
   z-index: 1001;
@@ -981,13 +981,16 @@ button {
   background: var(--menu-bg);
   border: 2px solid #888;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
   overflow: hidden;
   word-break: break-all;
   padding: 4px;
 }
 
 .flick-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   border-radius: 12px;
   background: var(--menu-bg);
   color: var(--text);
@@ -998,13 +1001,23 @@ button {
   padding: 2px;
 }
 
-.flick-item:hover,
 .flick-item.flick-hover {
   background: var(--flick-color);
   color: white;
 }
 
-/* COメニューの配置の設定（FlickLayoutSettings）：実際のメニューと同じ3×3の並びで選ぶ。 */
+/* 特定の状況でしか使わない選択肢（人狼・狂人のCO）は、マスの中で小さく表示する。 */
+.flick-item.flick-item-small {
+  width: 60%;
+  height: 60%;
+  place-self: center;
+  border-width: 2px;
+  border-radius: 8px;
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+/* クイックCOの配置の設定（FlickLayoutSettings）：実際のメニューと同じ3×3の並びで選ぶ。 */
 .flick-settings-grid {
   display: grid;
   grid-template-columns: repeat(3, 120px);
