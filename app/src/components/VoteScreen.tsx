@@ -16,7 +16,9 @@ function roleColorOf(p: Player): string {
   return ROLE_COLORS[p.actualRole ?? 'villager']
 }
 
-export function VoteScreen({ onGoToNight }: { onGoToNight?: () => void }) {
+// hideVoteColumns：デスクトップ版のように、最新の投票の「未投票・投票先」の欄と投票中の結果の開示を
+// 別の場所（左の参加者欄）に出しているときに、ここでは出さない（重複をなくす）。確定済みの前のラウンドの欄はそのまま出す。
+export function VoteScreen({ onGoToNight, hideVoteColumns = false }: { onGoToNight?: () => void; hideVoteColumns?: boolean }) {
   const game = useGameStore((s) => s.game)
   const startVoteRound = useGameStore((s) => s.startVoteRound)
 
@@ -46,11 +48,17 @@ export function VoteScreen({ onGoToNight }: { onGoToNight?: () => void }) {
   return (
     <div className="screen">
       <AiCoNotice context="vote" />
-      {rounds.map((round) => (
-        <VoteRoundBoard key={round.id} round={round} alivePlayers={alivePlayers} />
+      {rounds.map((round, i) => (
+        <VoteRoundBoard
+          key={round.id}
+          round={round}
+          alivePlayers={alivePlayers}
+          hideColumns={hideVoteColumns && i === rounds.length - 1}
+        />
       ))}
 
-      <VoteJudgePanel />
+      {/* 投票の欄を別の場所に出しているときは、結果の開示もそちら（名前の横の丸）で行う。 */}
+      {!hideVoteColumns && <VoteJudgePanel />}
       {latestRoundResolved && <LastWordsPanel />}
 
       {latestRoundResolved && game.finished && (
@@ -67,7 +75,7 @@ export function VoteScreen({ onGoToNight }: { onGoToNight?: () => void }) {
   )
 }
 
-function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayers: Player[] }) {
+function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound; alivePlayers: Player[]; hideColumns: boolean }) {
   const game = useGameStore((s) => s.game)
   const castVote = useGameStore((s) => s.castVote)
   const removeVote = useGameStore((s) => s.removeVote)
@@ -205,11 +213,19 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
         {round.aiOrder ? `　AI順: ${round.aiOrder}番目` : ''}
         {round.resolved ? '　【確定済み】' : ''}
       </h3>
+      {hideColumns ? (
+        <HelpNote id="vote-side">
+          投票は左の参加者欄で記録します。「投票」ボタンを、右隣の名簿の投票先へドラッグしてください。
+          役職ラベルを参加者欄の名前に置くと投票中のCO（何票目の後かも記録）、投票先に並んだ投票者の名前に置くとその投票者本人のCOになります。
+          名前を押したままにするとクイックCO、予言者・霊媒師・狩人COの人の名前の横の丸を相手の行へドラッグすると結果の開示を記録します。
+        </HelpNote>
+      ) : (
       <HelpNote id="vote">
         左の未投票プレイヤーを、右の投票先へドラッグしてください。役職ラベルをプレイヤーへドラッグすると、投票中のCO（何票目の後かも記録）ができます。
         投票先の枠の中に並んだ投票済みの名前に役職ラベルを置くと、投票先ではなくその投票者本人のCOとして記録します。
         {round.kind !== 'normal' && '決選投票では、少数派だけをドラッグしたあと「残りを一括投票」でもう一方に全員投票させると時短になります。'}
       </HelpNote>
+      )}
 
       <div className="co-source-row">
         {ROLE_ORDER.map((role) => (
@@ -272,6 +288,7 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
         </div>
       )}
 
+      {!hideColumns && (
       <div className="vote-columns">
         <div className="vote-pool">
           <div className="dropzone-label">未投票（{unvoted.length}）</div>
@@ -341,6 +358,7 @@ function VoteRoundBoard({ round, alivePlayers }: { round: VoteRound; alivePlayer
           })}
         </div>
       </div>
+      )}
 
       {ghost && (
         <div className="co-chip chip-ghost" style={{ left: ghost.x, top: ghost.y, background: ghost.color }}>

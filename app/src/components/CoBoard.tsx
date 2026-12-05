@@ -1,8 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { FlickMenu, type FlickItem } from './FlickMenu'
-import type { FlickDir } from './flickDirection'
-import { useUiStore } from '../store/uiStore'
-import type { FlickCoAction } from '../domain/flickLayout'
+import { QuickCoMenu } from './QuickCoMenu'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
@@ -44,9 +41,6 @@ type CoBoardProps = {
   flickCo?: boolean
 }
 
-// 撤回・誤記取消の枠の色（役職の色と区別する）。
-const FLICK_EDIT_COLOR = '#7f8c8d'
-
 // 役職ラベルをプレイヤーへドラッグしてCOを記録する。
 // 元の実役職は色分けした領域で表示し、公開されているCOラベルとは別データとして扱う（4-3）。
 export function CoBoard({
@@ -72,7 +66,6 @@ export function CoBoard({
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
   const closeFlick = useCallback(() => setFlick(null), [])
-  const flickLayout = useUiStore((s) => s.flickCoLayout)
   const draggingRef = useRef<Dragging | null>(null)
 
   function roleName(role: RoleKey) {
@@ -332,28 +325,7 @@ export function CoBoard({
         </div>
       )}
 
-      {flick && (() => {
-        const p = game.players.find((pl) => pl.id === flick.playerId)
-        if (!p) return null
-        const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
-        const speakable = canSpeak(game, p.id)
-        const items: FlickItem[] = []
-        // 配置は設定画面で変更できる（表示設定として保存）。
-        for (const [dir, action] of Object.entries(flickLayout) as [FlickDir, FlickCoAction | null][]) {
-          if (action === null) continue
-          if (action === 'retract') {
-            if (activeCo && speakable) items.push({ dir, label: '撤回', color: FLICK_EDIT_COLOR, onSelect: () => retractCoRecord(activeCo.id) })
-          } else if (action === 'erase') {
-            if (activeCo) items.push({ dir, label: '誤記取消', color: FLICK_EDIT_COLOR, onSelect: () => eraseCoRecord(activeCo.id) })
-          } else if (speakable && activeCo?.claimedRole !== action) {
-            // 今COしている役職は選んでも何も起きないので出さない。
-            // 人狼・狂人のCOは特定の状況でしか使わないので小さく出す（押し間違いを減らす）。
-            const small = action === 'wolf' || action === 'madman'
-            items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], small, onSelect: () => recordCo(p.id, action) })
-          }
-        }
-        return <FlickMenu x={flick.x} y={flick.y} centerLabel={p.displayName} items={items} onClose={closeFlick} />
-      })()}
+      {flick && <QuickCoMenu playerId={flick.playerId} x={flick.x} y={flick.y} onClose={closeFlick} />}
 
       {menu && (
         <>

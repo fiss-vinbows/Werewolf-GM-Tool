@@ -5,6 +5,8 @@ import { persist } from 'zustand/middleware'
 import type { PlayerSortMode } from './playerOrder'
 
 export const PLAYER_PANEL_WIDTH = { min: 200, max: 640, default: 300 }
+// 投票中は同じ名簿を2列並べるので、参加者欄をこれより狭くしない（保存した幅は変えず、表示だけ広げる）。
+export const VOTE_BOARD_MIN_WIDTH = 420
 
 export function clampPanelWidth(w: number): number {
   return Math.round(Math.min(PLAYER_PANEL_WIDTH.max, Math.max(PLAYER_PANEL_WIDTH.min, w)))

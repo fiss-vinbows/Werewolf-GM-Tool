@@ -1,0 +1,387 @@
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useGameStore } from '@app/store/gameStore'
+import { PlayerName } from '@app/components/PlayerName'
+import { QuickCoMenu } from '@app/components/QuickCoMenu'
+import { canSpeak } from '@app/domain/speech'
+import { ROLE_COLORS } from '@app/domain/roleColors'
+import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '@app/domain/types'
+
+// 投票中の参加者欄：同じ名簿を左右に並べ、左の名簿の右側にある「投票」ボタンを、
+// 右の名簿の投票先へドラッグして投票を記録する。
+//  ・投票済みの人のボタンをもう一度ドラッグすると、投票先を変えられる（投票の順番は最後になる）。
+//  ・右の名簿に並んだ投票者の名前を押すと、その票を取り消す。
+//  ・名前を押したままにするとクイックCOのメニューが出る（投票中のCOとして、何票目の後かも記録する）。
+//  ・予言者・霊媒師・狩人をCOした人の名前の両側に白丸／黒丸（狩人は○／G）を出す。
+//    相手の行へドラッグすると、投票中の結果の開示として記録する（昼のCOボードと同じ記録）。
+//  ・中央の投票画面の役職ラベルは、この欄の名前（投票者・投票先）にも置ける（投票中のCO）。
+type JudgeKind = 'seer' | 'medium' | 'bodyguard'
+type JudgeResult = 'wolf' | 'not-wolf' | 'guarded' | 'guard-success'
+type JudgeDrag = { speakerId: PlayerId; kind: JudgeKind; result: JudgeResult; label: string; color: string; x: number; y: number }
+
+// 実役職を伏せるときに、判定の丸の縁・背景に使う目立たない色（昼のCOボードと同じ）。
+const NEUTRAL_COLOR = '#8a8a93'
+
+export function VoteBoard({
+  round,
+  players,
+  showSeatNumbers,
+  hideTrueRoles = false,
+  renderLead,
+}: {
+  round: VoteRound
+  // 並べ替え済みの全参加者（左右とも同じ順で並べる）。
+  players: Player[]
+  showSeatNumbers: boolean
+  // 実役職を伏せる（判定の丸の縁の色を灰色にする）。
+  hideTrueRoles?: boolean
+  // 左の名簿の名前の左に出す内容（実役職の札）。
+  renderLead?: (p: Player) => ReactNode
+}) {
+  const game = useGameStore((s) => s.game)
+  const castVote = useGameStore((s) => s.castVote)
+  const removeVote = useGameStore((s) => s.removeVote)
+  const castRemainingVotes = useGameStore((s) => s.castRemainingVotes)
+  const addJudgmentByDrag = useGameStore((s) => s.addJudgmentByDrag)
+
+  // ドラッグ中の線（ボタンの中心 → 指・マウスの位置）と、指・マウスの下の投票先。
+  const [drag, setDrag] = useState<{ voterId: PlayerId; x0: number; y0: number; x: number; y: number } | null>(null)
+  const [hoverTarget, setHoverTarget] = useState<PlayerId | null>(null)
+  const draggingRef = useRef(false)
+  // クイックCOのメニュー（名前を押した位置に出す）。
+  const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
+  const closeFlick = useCallback(() => setFlick(null), [])
+  // 結果の開示のドラッグ中の丸と、指・マウスの下の相手の行。
+  const [judge, setJudge] = useState<JudgeDrag | null>(null)
+  const [hoverJudge, setHoverJudge] = useState<PlayerId | null>(null)
+
+  const alive = players.filter((p) => p.alive)
+  const isTarget = (id: PlayerId) => (round.kind === 'normal' ? alive.some((p) => p.id === id) : round.candidateIds.includes(id))
+  const isVoter = (p: Player) => p.alive && (round.kind === 'normal' || !round.candidateIds.includes(p.id))
+  const voterIds = players.filter(isVoter).map((p) => p.id)
+  const voteOf = (id: PlayerId) => round.votes.find((v) => v.voterId === id)
+  const unvotedCount = voterIds.filter((id) => !voteOf(id)).length
+  // このラウンドで何番目に投票したか（投票し直した人は最後に数える）。
+  const voteRank = new Map([...round.votes].sort((a, b) => a.order - b.order).map((v, i) => [v.voterId, i + 1]))
+  const editable = !round.resolved
+  // 中央の投票画面の役職ラベル（投票中のCO）を、この欄にも置けるようにするための目印。
+  const zoneAttr = `data-votezone-${round.id}`
+
+  // 指・マウスの下にある投票先（自分自身は除く）。
+  function targetAt(x: number, y: number, voterId: PlayerId): PlayerId | null {
+    const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('[data-votetarget]') as HTMLElement | null
+    const id = el?.dataset.votetarget ?? null
+    return id && id !== voterId ? id : null
+  }
+
+  function startDrag(e: React.PointerEvent<HTMLButtonElement>, voterId: PlayerId) {
+    if (!editable || e.button !== 0) return
+    e.preventDefault()
+    const r = e.currentTarget.getBoundingClientRect()
+    const x0 = r.left + r.width / 2
+    const y0 = r.top + r.height / 2
+    draggingRef.current = true
+    setDrag({ voterId, x0, y0, x: e.clientX, y: e.clientY })
+
+    const move = (ev: PointerEvent) => {
+      if (!draggingRef.current) return
+      setDrag((d) => (d ? { ...d, x: ev.clientX, y: ev.clientY } : d))
+      setHoverTarget(targetAt(ev.clientX, ev.clientY, voterId))
+    }
+    const end = (ev: PointerEvent, commit: boolean) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key)
+      draggingRef.current = false
+      setDrag(null)
+      setHoverTarget(null)
+      if (!commit) return
+      const targetId = targetAt(ev.clientX, ev.clientY, voterId)
+      // 同じ相手への投票し直しは記録しない（順番だけが変わってしまうため）。
+      if (targetId && voteOf(voterId)?.targetId !== targetId) castVote(round.id, { voterId, targetId })
+    }
+    const up = (ev: PointerEvent) => end(ev, true)
+    const cancel = (ev: PointerEvent) => end(ev, false)
+    // Esc でドラッグをやめる（何も記録しない）。
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') end(new PointerEvent('pointercancel'), false)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key)
+  }
+
+  const nameOf = (id: PlayerId) => game.players.find((p) => p.id === id)
+  const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+  const trueColor = (p: Player | undefined) => (hideTrueRoles ? NEUTRAL_COLOR : ROLE_COLORS[p?.actualRole ?? 'villager'])
+
+  // 結果を開示できる相手か。霊媒は処刑された人だけ。予言・護衛先は死亡者も含めて本人以外の全員（昼と同じ）。
+  function canJudge(kind: JudgeKind, speakerId: PlayerId, targetId: PlayerId): boolean {
+    if (targetId === speakerId) return false
+    const t = nameOf(targetId)
+    if (!t) return false
+    return kind !== 'medium' || (!t.alive && t.death?.trueCause === 'execution')
+  }
+
+  // 指・マウスの下にある行（左右どちらの名簿でもよい）の人。開示できない相手なら null。
+  function judgeTargetAt(x: number, y: number, kind: JudgeKind, speakerId: PlayerId): PlayerId | null {
+    const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('[data-judgedrop]') as HTMLElement | null
+    const id = el?.dataset.judgedrop ?? null
+    return id && canJudge(kind, speakerId, id) ? id : null
+  }
+
+  function startJudgeDrag(e: React.PointerEvent, speakerId: PlayerId, kind: JudgeKind, result: JudgeResult, label: string, color: string) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    setJudge({ speakerId, kind, result, label, color, x: e.clientX, y: e.clientY })
+    const move = (ev: PointerEvent) => {
+      setJudge((j) => (j ? { ...j, x: ev.clientX, y: ev.clientY } : j))
+      setHoverJudge(judgeTargetAt(ev.clientX, ev.clientY, kind, speakerId))
+    }
+    const end = (ev: PointerEvent | null) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key)
+      setJudge(null)
+      setHoverJudge(null)
+      const targetId = ev ? judgeTargetAt(ev.clientX, ev.clientY, kind, speakerId) : null
+      if (targetId) addJudgmentByDrag(speakerId, targetId, result, kind)
+    }
+    const up = (ev: PointerEvent) => end(ev)
+    const cancel = () => end(null)
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') end(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key)
+  }
+
+  // 名前の左右に出す、結果の開示の丸（予言者・霊媒師は白／黒、狩人は○／G）。COしていなければ出さない。
+  function judgeDots(p: Player): { left: ReactNode; right: ReactNode } {
+    const co = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
+    if (!co || !canSpeak(game, p.id)) return { left: null, right: null }
+    const own = trueColor(p)
+    if (co.claimedRole === 'seer' || co.claimedRole === 'medium') {
+      const kind = co.claimedRole
+      return {
+        left: (
+          <span
+            className="judge-dot judge-dot-white dt-judge-dot"
+            style={{ borderColor: own }}
+            title={`白丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼ではない）を開示（縁の色はこの人の真の役職）`}
+            onPointerDown={(e) => startJudgeDrag(e, p.id, kind, 'not-wolf', '白', '#f2efe6')}
+          />
+        ),
+        right: (
+          <span
+            className="judge-dot judge-dot-black dt-judge-dot"
+            style={{ borderColor: own }}
+            title={`黒丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼）を開示（縁の色はこの人の真の役職）`}
+            onPointerDown={(e) => startJudgeDrag(e, p.id, kind, 'wolf', '黒', '#1b1b1f')}
+          />
+        ),
+      }
+    }
+    if (co.claimedRole === 'bodyguard') {
+      return {
+        left: (
+          <span
+            className="judge-dot dt-judge-dot"
+            style={{ background: own }}
+            title="○を相手の行へドラッグして、護衛した先を開示（丸の背景色はこの人の真の役職）"
+            onPointerDown={(e) => startJudgeDrag(e, p.id, 'bodyguard', 'guarded', '○', own)}
+          >
+            ○
+          </span>
+        ),
+        right: (
+          <span
+            className="judge-dot judge-dot-guard-success dt-judge-dot"
+            style={{ background: own }}
+            title="Gを相手の行へドラッグして、護衛に成功した先を開示（丸の背景色はこの人の真の役職）"
+            onPointerDown={(e) => startJudgeDrag(e, p.id, 'bodyguard', 'guard-success', 'G', own)}
+          >
+            G
+          </span>
+        ),
+      }
+    }
+    return { left: null, right: null }
+  }
+
+  // その人がもらった結果（予言・霊媒の白黒、護衛の○・G）を、開示した順に並べる。
+  function receivedJudgments(p: Player): ReactNode {
+    const claims = game.resultClaims
+      .filter((c) => c.targetId === p.id && !c.retracted && (c.kind === 'seer' || c.kind === 'medium' || c.kind === 'guard'))
+      .sort((a, b) => a.eventOrder - b.eventOrder)
+    if (claims.length === 0) return null
+    return (
+      <span className="dt-judge-history">
+        {claims.map((c) => {
+          const speaker = nameOf(c.speakerId)
+          const binary = c.kind !== 'guard'
+          const kindLabel = c.kind === 'guard' ? roleName('bodyguard') : roleName(c.kind as RoleKey)
+          const resultLabel = binary ? (c.result === 'wolf' ? '人狼' : '人狼ではない') : c.result === 'guard-success' ? '護衛成功' : '護衛'
+          return (
+            <span
+              key={c.id}
+              className={`judge-history-dot${binary ? (c.result === 'wolf' ? ' judge-dot-black' : ' judge-dot-white') : ''}`}
+              style={binary ? { borderColor: trueColor(speaker) } : { background: trueColor(speaker) }}
+              title={`${speaker?.displayName ?? ''}（${kindLabel}）の結果：${resultLabel}`}
+            >
+              {!binary && (c.result === 'guard-success' ? 'G' : '○')}
+            </span>
+          )
+        })}
+      </span>
+    )
+  }
+
+  // 名前を押したら、クイックCOのメニューを出す。話せない人（遺言中でない死亡者）でも、COがあれば誤記取消のために出す。
+  const quickCoProps = (p: Player) => {
+    const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
+    if (!canSpeak(game, p.id) && !activeCo) return {}
+    return {
+      className: 'dt-player-name dt-quickco',
+      title: `${p.displayName}${activeCo ? `（CO中）` : ''}　クイックCO：押したまま、COする役職の方向へずらして離す`,
+      style: activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined,
+      'data-co': activeCo ? 'on' : undefined,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        setFlick({ playerId: p.id, x: e.clientX, y: e.clientY })
+      },
+    }
+  }
+  const roleColor = (p: Player) => (p.actualRole ? ROLE_COLORS[p.actualRole] : 'var(--btn-border)')
+
+  return (
+    <div className="dt-vote-board">
+      <div className="dt-vote-head">
+        <span>投票する人</span>
+        <span />
+        <span>投票先</span>
+      </div>
+      <ol className="dt-vote-rows">
+        {players.map((p) => {
+          const voter = isVoter(p)
+          const vote = voteOf(p.id)
+          const votedTarget = vote ? nameOf(vote.targetId) : undefined
+          const target = isTarget(p.id)
+          const votesFor = round.votes.filter((v) => v.targetId === p.id).sort((a, b) => a.order - b.order)
+          const dragging = drag?.voterId === p.id
+          const dots = judgeDots(p)
+          const judgeOk = judge ? canJudge(judge.kind, judge.speakerId, p.id) : false
+          return (
+            <li
+              key={p.id}
+              // 結果の開示の丸は、この行（左右どちらの名簿でも）に置く。
+              data-judgedrop={p.id}
+              className={`dt-vote-row${p.alive ? '' : ' dt-player-dead'}${hoverJudge === p.id ? ' dt-judge-hover' : ''}${
+                judge && !judgeOk ? ' dt-judge-off' : ''
+              }`}
+            >
+              {/* 左：投票する人 */}
+              <div className={`dt-vote-voter${voter ? '' : ' dt-vote-off'}`} {...(p.alive ? { [zoneAttr]: p.id } : {})}>
+                {showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
+                {renderLead?.(p)}
+                {/* 丸と名前はひとまとまりにして、入りきらないときはまとめて2行目へ折り返す。 */}
+                <span className={`dt-vote-namegroup${dots.left ? ' has-dots' : ''}`}>
+                  {dots.left}
+                  <span className="dt-player-name" title={p.displayName} {...quickCoProps(p)}>
+                    <PlayerName player={p} />
+                  </span>
+                  {dots.right}
+                </span>
+              </div>
+              {/* 名簿の右側の投票ボタン */}
+              <div className="dt-vote-btn-cell">
+                {voter && (
+                  <button
+                    className={`dt-vote-btn${vote ? ' voted' : ''}${dragging ? ' dragging' : ''}`}
+                    disabled={!editable}
+                    title={
+                      vote
+                        ? `${votedTarget?.displayName ?? ''} に投票済み（ドラッグで投票先を変える）`
+                        : '右の名簿の投票先へドラッグして投票'
+                    }
+                    onPointerDown={(e) => startDrag(e, p.id)}
+                  >
+                    {vote ? '済' : '投票'}
+                  </button>
+                )}
+              </div>
+              {/* 右：投票先（同じ名簿） */}
+              <div
+                className={`dt-vote-target${target ? '' : ' dt-vote-off'}${hoverTarget === p.id ? ' drop-hover' : ''}${
+                  dragging ? ' dt-vote-self' : ''
+                }`}
+                {...(target ? { 'data-votetarget': p.id, [zoneAttr]: p.id } : {})}
+                style={{ ['--target-color' as string]: roleColor(p) }}
+              >
+                <div className="dt-vote-target-head">
+                  {showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
+                  <span className="dt-player-name" {...quickCoProps(p)}>
+                    <PlayerName player={p} />
+                  </span>
+                  {receivedJudgments(p)}
+                  {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}
+                </div>
+                {votesFor.length > 0 && (
+                  <div className="dt-vote-voters">
+                    {votesFor.map((v) => {
+                      const vp = nameOf(v.voterId)
+                      return (
+                        <span
+                          key={v.voterId}
+                          // 投票者の名前に役職ラベルを置くと、その投票者本人のCOとして記録する（中央の投票画面と同じ）。
+                          data-voterco={v.voterId}
+                          className={`dt-vote-voter-chip${editable ? ' removable' : ''}`}
+                          style={vp ? { borderColor: roleColor(vp) } : undefined}
+                          title={`このラウンドで${voteRank.get(v.voterId)}番目に投票${editable ? '（押すと取り消し）' : ''}`}
+                          onClick={() => editable && removeVote(round.id, v.voterId)}
+                        >
+                          {voteRank.get(v.voterId)}. {vp?.displayName}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+                {editable && round.kind !== 'normal' && target && unvotedCount > 0 && (
+                  <button className="dt-vote-bulk" onClick={() => castRemainingVotes(round.id, voterIds, p.id)}>
+                    残り{unvotedCount}人を一括投票
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      <p className="dt-vote-foot">
+        {round.resolved
+          ? 'この投票は確定済みです。'
+          : unvotedCount > 0
+            ? `未投票 ${unvotedCount}人　「投票」を右の名簿の投票先へドラッグ。投票者の名前を押すと取り消し。`
+            : '全員の投票が済みました。中央の「この結果で確定」で確定します。'}
+      </p>
+      {flick && <QuickCoMenu playerId={flick.playerId} x={flick.x} y={flick.y} duringVote onClose={closeFlick} />}
+      {judge && (
+        <div className="co-chip chip-ghost" style={{ left: judge.x, top: judge.y, background: judge.color, color: judge.label === '白' ? '#1b1b1f' : undefined }}>
+          {judge.label}
+        </div>
+      )}
+      {drag && (
+        <svg className="dt-vote-line" aria-hidden="true">
+          <line x1={drag.x0} y1={drag.y0} x2={drag.x} y2={drag.y} />
+          <circle cx={drag.x} cy={drag.y} r={5} />
+        </svg>
+      )}
+    </div>
+  )
+}

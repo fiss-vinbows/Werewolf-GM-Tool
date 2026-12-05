@@ -403,3 +403,266 @@ body.dt-resizing {
   opacity: 0.5;
   text-decoration: line-through;
 }
+
+/* 投票中：同じ名簿を左右に並べた投票ボード。左の「投票」ボタンを右の投票先へドラッグする。 */
+.dt-vote-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dt-vote-head,
+.dt-vote-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: stretch;
+}
+
+.dt-vote-head {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.dt-vote-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dt-vote-voter,
+.dt-vote-target {
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--name-bg);
+  border: 1px solid var(--name-border);
+}
+
+.dt-vote-voter,
+.dt-vote-target-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+}
+
+/* 投票しない人（死亡者・決選投票の候補者）と、投票先にならない人は薄くする。 */
+.dt-vote-off {
+  opacity: 0.4;
+}
+
+.dt-vote-target {
+  border-left: 4px solid var(--target-color);
+}
+
+.dt-vote-target.drop-hover {
+  border-style: dashed;
+  border-color: #e0c040;
+  background: rgba(224, 192, 64, 0.15);
+}
+
+/* ドラッグしている本人の行は、投票先にできないので斜線で示す。 */
+.dt-vote-target.dt-vote-self {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(128, 128, 128, 0.18) 6px 12px);
+}
+
+.dt-vote-btn-cell {
+  display: flex;
+  align-items: center;
+}
+
+.dt-vote-btn {
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  background: #e67e22;
+  color: white;
+  border: none;
+}
+
+.dt-vote-btn.voted {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--btn-border);
+  opacity: 0.75;
+}
+
+.dt-vote-btn.dragging {
+  cursor: grabbing;
+  outline: 2px solid #e0c040;
+}
+
+.dt-vote-btn:disabled {
+  cursor: default;
+}
+
+.dt-vote-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e67e22;
+  color: white;
+}
+
+.dt-vote-voters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.dt-vote-voter-chip {
+  font-size: 0.72rem;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--btn-border);
+  border-left-width: 4px;
+}
+
+.dt-vote-voter-chip.removable {
+  cursor: pointer;
+}
+
+.dt-vote-voter-chip.removable:hover {
+  text-decoration: line-through;
+}
+
+.dt-vote-bulk {
+  margin-top: 4px;
+  padding: 2px 6px;
+  font-size: 0.72rem;
+}
+
+.dt-vote-foot {
+  font-size: 0.78rem;
+  opacity: 0.8;
+  margin: 6px 0 0;
+}
+
+/* ドラッグ中の線（ボタン → 指・マウスの位置）。 */
+.dt-vote-line {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+.dt-vote-line line {
+  stroke: #e67e22;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dt-vote-line circle {
+  fill: #e67e22;
+}
+
+/* 投票する人の欄は幅が狭いので1行に収め、長い名前は末尾を「…」で省く。 */
+.dt-vote-voter {
+  flex-wrap: nowrap;
+}
+
+.dt-vote-voter .dt-player-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt-vote-voter .dt-role-tag {
+  min-width: 2.6em;
+}
+
+/* 投票ボードの名前：押したままにするとクイックCO。COしている人は、COした役職の色の枠で囲む。 */
+.dt-quickco {
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  border-radius: 4px;
+  padding: 0 3px;
+  border: 2px solid transparent;
+}
+
+.dt-quickco[data-co='on'] {
+  border-color: var(--co-color);
+}
+
+.dt-quickco:hover {
+  background: rgba(106, 90, 205, 0.18);
+}
+
+/* 投票ボード：結果の開示の丸（名前の左右）と、もらった結果の並び。 */
+.dt-judge-dot {
+  flex: none;
+  touch-action: none;
+}
+
+.dt-judge-history {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+}
+
+/* 丸をドラッグしている間：置ける行を光らせ、置けない行（本人・霊媒で処刑されていない人）は薄くする。 */
+.dt-vote-row.dt-judge-hover > .dt-vote-voter,
+.dt-vote-row.dt-judge-hover > .dt-vote-target {
+  border-style: dashed;
+  border-color: #e0c040;
+  background: rgba(224, 192, 64, 0.15);
+}
+
+.dt-vote-row.dt-judge-off {
+  opacity: 0.35;
+}
+
+/* 投票する人の欄には札・丸・名前が並ぶので、投票先の欄より少し広くする。丸も少し小さくする。 */
+.dt-vote-head,
+.dt-vote-row {
+  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr);
+}
+
+.dt-vote-voter .dt-judge-dot {
+  width: 14px;
+  height: 14px;
+  font-size: 0.62rem;
+}
+
+.dt-vote-voter .judge-dot-white,
+.dt-vote-voter .judge-dot-black {
+  border-width: 2px !important;
+}
+
+/* 丸と名前が入りきらないときは、丸と名前をまとめて2行目に折り返す（名前は少なくとも3文字分を確保する）。 */
+.dt-vote-voter {
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.dt-vote-namegroup {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 2.5em;
+}
+
+/* 丸があるときは、丸2つと名前2文字分が入らなければ折り返す。 */
+.dt-vote-namegroup.has-dots {
+  min-width: 6em;
+}
+
+.dt-vote-namegroup .dt-player-name {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+}

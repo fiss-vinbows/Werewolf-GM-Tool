@@ -12,7 +12,7 @@ import { FlickLayoutSettings } from '@app/components/FlickLayoutSettings'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { PlayerPanel } from './components/PlayerPanel'
 import { PanelResizer } from './components/PanelResizer'
-import { useDesktopUiStore } from './desktopUiStore'
+import { useDesktopUiStore, VOTE_BOARD_MIN_WIDTH } from './desktopUiStore'
 import { SidePanel } from './components/SidePanel'
 import { DataScreen } from './components/DataScreen'
 
@@ -64,7 +64,10 @@ export default function App() {
   const setPhase = useGameStore((s) => s.setPhase)
   const undo = useGameStore((s) => s.undo)
   const [view, setView] = useState<View>(() => viewForPhase(game.phase, game.finished))
-  const panelWidth = useDesktopUiStore((s) => s.playerPanelWidth)
+  const savedPanelWidth = useDesktopUiStore((s) => s.playerPanelWidth)
+  // 投票中は参加者欄が2列の投票ボードになるので、狭すぎないように広げて表示する。
+  const panelMinWidth = (game.phase === 'vote' || game.phase === 'execution') && !game.finished ? VOTE_BOARD_MIN_WIDTH : 0
+  const panelWidth = Math.max(savedPanelWidth, panelMinWidth)
 
   // 場面が進んだら（夜→次の日など）中央の画面も追従する。
   useEffect(() => {
@@ -131,7 +134,7 @@ export default function App() {
 
       <div className="dt-body" style={{ gridTemplateColumns: `${panelWidth}px 6px minmax(0, 1fr) minmax(300px, 380px)` }}>
         <PlayerPanel />
-        <PanelResizer />
+        <PanelResizer minWidth={panelMinWidth || undefined} />
 
         <main className="dt-panel dt-center">
           {view === 'roster' && <RosterScreen onApplied={() => setView('players')} />}
@@ -147,6 +150,7 @@ export default function App() {
           )}
           {view === 'vote' && (
             <VoteScreen
+              hideVoteColumns
               onGoToNight={() => {
                 setPhase('night')
                 setView('night')
