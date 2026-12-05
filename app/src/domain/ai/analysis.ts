@@ -1,10 +1,13 @@
 // AIの公開情報分析（仕様5-3〜5-4-5、7章）。すべてAiViewだけを入力とし、真の配役は参照しない。
-import type { PlayerId, RoleKey } from '../types'
+import { roleCountsFor, type PlayerId, type RoleKey } from '../types'
 import type { AiView, PublicVoteRound } from './view'
 import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
-// 人狼陣営の最大人数（人狼3＋狂人1）。処刑余裕数の計算に使う（方針C-2b）。
-const MAX_EVIL = 4
+// 人狼陣営の最大人数（13人村なら人狼3＋狂人1。11人村は人狼2＋狂人1）。処刑余裕数の計算に使う（方針C-2b）。
+function maxEvil(view: AiView): number {
+  const counts = roleCountsFor(view.players.length)
+  return counts.wolf + counts.madman
+}
 
 export function aliveIds(view: AiView): PlayerId[] {
   return view.players.filter((p) => p.alive).map((p) => p.id)
@@ -211,7 +214,7 @@ export function executionMargin(view: AiView): { margin: number; remainingEvil: 
     // 霊媒結果と破綻を二重加算しない。
     if (isWolf || broken.has(id) || knownEvil) confirmedEvilDead += 1
   }
-  const remainingEvil = Math.max(0, MAX_EVIL - confirmedEvilDead)
+  const remainingEvil = Math.max(0, maxEvil(view) - confirmedEvilDead)
   const base = Math.floor((alive - 1) / 2)
   const margin = base - remainingEvil
   return { margin, remainingEvil, explanation: `生存${alive}人 → 残り処刑${base}回 − 残存人外最大${remainingEvil}人 = 余裕${margin}` }
@@ -361,7 +364,7 @@ export function nameOf(view: AiView, id: PlayerId): string {
 }
 
 export function roleLabel(role: RoleKey): string {
-  return { villager: '村人', wolf: '人狼', madman: '狂人', seer: '予言者', medium: '霊媒師', bodyguard: '狩人' }[role]
+  return { villager: '村人', wolf: '人狼', madman: '狂人', seer: '予言者', medium: '霊媒師', bodyguard: '狩人', fox: '妖狐' }[role]
 }
 
 // 生存中の有効な人狼CO者を、実際のCO順（eventOrder）で並べる（11-1）。

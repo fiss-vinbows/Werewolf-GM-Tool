@@ -1,13 +1,15 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { newEventId } from '../domain/factory'
-import { nextAiName, parseNames, planSchedule, type RosterGame, type RosterMember, type SavedMemberList } from '../domain/roster'
+import { DEFAULT_GAME_RULE, nextAiName, parseNames, planSchedule, type GameRule, type RosterGame, type RosterMember, type SavedMemberList } from '../domain/roster'
 
 // 参加者名簿と試合の組み合わせ。ゲーム記録とは別に保存し、新規ゲームでも消えない。
 type RosterStore = {
   members: RosterMember[]
   plannedGames: number
-  seats: number // 1戦あたりの人間の参加人数
+  seats: number // 1戦あたりの人間の参加人数（組み合わせ作成時は、既定のルールの村の人数からAIを除いた人数を使う）
+  // 組み合わせを作るときに各試合へ設定する既定のルール。
+  defaultRule: GameRule
   games: RosterGame[]
   // いつものメンバー（名前を付けて保存した名簿）。名簿をすべて削除しても消えない。
   savedLists: SavedMemberList[]
@@ -28,6 +30,9 @@ type RosterStore = {
   togglePresent: (id: string) => void
   setPlannedGames: (n: number) => void
   setSeats: (n: number) => void
+  setDefaultRule: (patch: Partial<GameRule>) => void
+  // 未実施の試合のルールを変更する（終了済みの試合は変更しない）。
+  setGameRule: (gameId: string, patch: Partial<GameRule>) => void
   generateSchedule: () => void
   toggleParticipant: (gameId: string, memberId: string) => void
   // 参加／不参加を指定して設定する（ドラッグでまとめて切り替えるとき用）。
@@ -42,6 +47,7 @@ export const useRosterStore = create<RosterStore>()(
       members: [],
       plannedGames: 4,
       seats: 13,
+      defaultRule: { ...DEFAULT_GAME_RULE },
       games: [],
       savedLists: [],
 
@@ -101,6 +107,11 @@ export const useRosterStore = create<RosterStore>()(
       togglePresent: (id) => set((s) => ({ members: s.members.map((m) => (m.id === id ? { ...m, present: !m.present } : m)) })),
       setPlannedGames: (n) => set({ plannedGames: Math.max(1, Math.min(20, n)) }),
       setSeats: (n) => set({ seats: Math.max(1, Math.min(14, n)) }),
+      setDefaultRule: (patch) => set((s) => ({ defaultRule: { ...s.defaultRule, ...patch } })),
+      setGameRule: (gameId, patch) =>
+        set((s) => ({
+          games: s.games.map((g) => (g.id === gameId && g.status === 'planned' ? { ...g, rule: { ...(g.rule ?? s.defaultRule), ...patch } } : g)),
+        })),
 
       // 終了済みの試合は残し、予定の試合だけを出席者から作り直す。
       generateSchedule: () =>
@@ -110,11 +121,12 @@ export const useRosterStore = create<RosterStore>()(
           // 人間は参加回数がまんべんなくなるように選び、出席中のAIは毎試合参加させる。
           const humanIds = s.members.filter((m) => m.present && !m.isAi).map((m) => m.id)
           const aiIds = new Set(s.members.filter((m) => m.present && m.isAi).map((m) => m.id))
+          // 人間の参加人数は、既定のルールの村の人数から、毎試合参加するAIの人数を引いた数。
           const plans = planSchedule({
             memberIds: humanIds,
             playedGames: played.map((g) => g.participantIds),
             remainingGames: remaining,
-            seats: s.seats,
+            seats: Math.max(1, s.defaultRule.playerCount - aiIds.size),
           })
           const planned: RosterGame[] = plans.map((ids, i) => {
             const chosen = new Set([...ids, ...aiIds])
@@ -124,6 +136,7 @@ export const useRosterStore = create<RosterStore>()(
               // 表示を安定させるため、名簿の順に並べる。
               participantIds: s.members.filter((m) => chosen.has(m.id)).map((m) => m.id),
               status: 'planned' as const,
+              rule: { ...s.defaultRule },
             }
           })
           return { games: [...played, ...planned] }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
-import { DEFAULT_ROLE_NAMES, ROLE_LAYOUT_ROWS, type Player, type PlayerId, type RoleKey } from '../domain/types'
+import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
 import { PlayerName } from './PlayerName'
 import { canSpeak } from '../domain/speech'
 import { startDragAutoScroll } from './dragAutoScroll'
@@ -236,7 +236,7 @@ export function CoBoard() {
         ))}
       </div>
 
-      {ROLE_LAYOUT_ROWS.map((row, i) => (
+      {roleLayoutRowsFor(game.players.length).map((row, i) => (
         <div className="role-area-row" key={i}>
           {row.map((role) => {
             const members = game.players

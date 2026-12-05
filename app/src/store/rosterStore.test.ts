@@ -81,3 +81,41 @@ describe('名簿のAIプレイヤー', () => {
     ])
   })
 })
+
+describe('試合ごとのルール', () => {
+  beforeEach(() => {
+    useRosterStore.setState({ members: [], games: [], savedLists: [], plannedGames: 3, defaultRule: { playerCount: 13, foxCountsAsHuman: true } })
+  })
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `人${i + 1}`).join('\n')
+
+  it('組み合わせを作ると、各試合に既定のルールが入り、人間の人数は村の人数−AIの人数になる', () => {
+    S().addMembers(names(20))
+    S().addAi()
+    S().setDefaultRule({ playerCount: 15, foxCountsAsHuman: false })
+    S().generateSchedule()
+    expect(S().games).toHaveLength(3)
+    for (const g of S().games) {
+      expect(g.rule).toEqual({ playerCount: 15, foxCountsAsHuman: false })
+      expect(g.participantIds).toHaveLength(15) // 人間14人＋AI1人
+    }
+  })
+
+  it('未実施の試合のルールだけを個別に変更できる（終了済みは変更されない）', () => {
+    S().addMembers(names(14))
+    S().generateSchedule()
+    const [g1, g2, g3] = S().games
+    S().setGameRule(g1.id, { playerCount: 11 })
+    S().setGameRule(g2.id, { playerCount: 15, foxCountsAsHuman: false })
+    expect(S().games[0].rule?.playerCount).toBe(11)
+    expect(S().games[1].rule).toEqual({ playerCount: 15, foxCountsAsHuman: false })
+    expect(S().games[2].rule).toEqual({ playerCount: 13, foxCountsAsHuman: true })
+    S().setGameStatus(g3.id, 'played')
+    S().setGameRule(g3.id, { playerCount: 14 })
+    expect(S().games[2].rule?.playerCount).toBe(13)
+  })
+
+  it('ルールのない古い保存データの試合は、既定のルールとして扱う', async () => {
+    const { ruleOfGame } = await import('../domain/roster')
+    expect(ruleOfGame({ id: 'x', index: 1, participantIds: [], status: 'planned' }, { playerCount: 11, foxCountsAsHuman: true }).playerCount).toBe(11)
+  })
+})

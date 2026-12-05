@@ -12,6 +12,7 @@ import { RosterScreen } from './components/RosterScreen'
 import { AiLogScreen } from './components/AiLogScreen'
 import { InfoScreen } from './components/InfoScreen'
 import { useUiStore } from './store/uiStore'
+import { WINNER_LABELS } from './domain/types'
 
 // 音声入力の試作は大きな部品（音声モデルの実行環境）を使うため、タブを開いたときだけ読み込む。
 const VoiceLabScreen = lazy(() => import('./components/VoiceLabScreen').then((m) => ({ default: m.VoiceLabScreen })))
@@ -72,7 +73,7 @@ function App() {
         <div className="status-bar">
           <span>{game.day}日目</span>
           <span>生存 {aliveCount}/{game.players.length}</span>
-          <span>{game.finished ? `終了（${game.winner === 'village' ? '村勝利' : '人狼勝利'}）` : '進行中'}</span>
+          <span>{game.finished ? `終了（${game.winner ? WINNER_LABELS[game.winner].replace('陣営', '') : ''}）` : '進行中'}</span>
         </div>
       </header>
       <nav className="tabs">

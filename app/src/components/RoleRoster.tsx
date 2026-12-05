@@ -1,6 +1,6 @@
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
-import { DEFAULT_ROLE_NAMES, ROLE_LAYOUT_ROWS, type RoleKey } from '../domain/types'
+import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type RoleKey } from '../domain/types'
 import { PlayerName } from './PlayerName'
 
 // 昼のCOボードと同じ色分け・レイアウトで、実役職ごとの一覧を表示する（夜・保存画面用）。
@@ -10,7 +10,7 @@ export function RoleRoster() {
 
   return (
     <div className="co-board">
-      {ROLE_LAYOUT_ROWS.map((row, i) => (
+      {roleLayoutRowsFor(game.players.length).map((row, i) => (
         <div className="role-area-row" key={i}>
           {row.map((role) => {
             const members = game.players

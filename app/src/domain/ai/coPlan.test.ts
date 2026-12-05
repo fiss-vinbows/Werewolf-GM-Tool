@@ -136,7 +136,7 @@ describe('人狼・狂人', () => {
     // 本物の霊媒師AIは、すでに2人COしていても3人目としてCOできる。
     const real = withAi('medium', 'g0', 3)
     real.coRecords.push(co('p2', 'medium'), co('p3', 'medium'))
-    expect(kinds(real, 'vote')).toEqual(['normal'])
+    expect(kinds(real, 'vote')).toEqual(['counter'])
   })
   it('予言者・霊媒師・狩人のすべてが上限なら、回避COは狩人にフォールバックする', () => {
     const g = withVotesOnP1(withAi('wolf', 'g0', 2), 2)
@@ -168,5 +168,39 @@ describe('人狼・狂人', () => {
   it('決選投票の候補になったら回避COする', () => {
     const g = withVotesOnP1(withAi('madman', 'g0', 2), 0, 'runoff1')
     expect(kinds(g, 'vote')).toEqual(['avoid'])
+  })
+})
+
+describe('予言者・霊媒師の対抗CO', () => {
+  it('本物の予言者・霊媒師は、他者が同じ役職をCOしたら予定日を待たず対抗COする（即時または1日後）', () => {
+    for (const role of ['seer', 'medium'] as RoleKey[]) {
+      const make = (s: string, day: number) => {
+        const g = withAi(role, s, day)
+        g.coRecords.push(co('p2', role))
+        return g
+      }
+      const same = count((s) => kinds(make(s, 1), 'vote').includes('counter'))
+      expect(same).toBeGreaterThan(0)
+      expect(same).toBeLessThan(SEEDS.length)
+      expect(count((s) => kinds(make(s, 2), 'vote').includes('counter'))).toBe(SEEDS.length)
+    }
+  })
+
+  it('人狼・狂人も、予言者COが出たら対抗して騙ることがある（騙らないゲームもある）', () => {
+    for (const role of ['wolf', 'madman'] as RoleKey[]) {
+      const n = count((s) => {
+        const g = withAi(role, s, 2)
+        g.coRecords.push(co('p2', 'seer'))
+        return kinds(g, 'vote').includes('counter')
+      })
+      expect(n).toBeGreaterThan(0)
+      expect(n).toBeLessThan(SEEDS.length)
+    }
+  })
+
+  it('騙りの対抗は上限を超えない（予言者3人CO済みなら予言者は騙らない）', () => {
+    const g = withAi('madman', 'g0', 2)
+    g.coRecords.push(co('p2', 'seer'), co('p3', 'seer'), co('p4', 'seer'))
+    expect(pendingAiCoProposals(g, 'vote').filter((c) => c.role === 'seer')).toEqual([])
   })
 })

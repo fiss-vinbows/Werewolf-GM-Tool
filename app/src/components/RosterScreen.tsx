@@ -3,11 +3,14 @@ import { useRosterStore } from '../store/rosterStore'
 import { useGameStore } from '../store/gameStore'
 import { WheelField } from './WheelField'
 import { numberOptions } from './wheelOptions'
-import { parseNames } from '../domain/roster'
+import { parseNames, ruleOfGame } from '../domain/roster'
+import { SUPPORTED_PLAYER_COUNTS, hasFox, type SupportedPlayerCount } from '../domain/types'
 import { downloadTextFile } from '../domain/export'
 
 const GAME_COUNT_OPTIONS = numberOptions(1, 20)
-const SEAT_OPTIONS = numberOptions(1, 14)
+
+// 村の人数の表示名（15人村は妖狐あり）。
+const villageLabel = (count: number) => `${count}人村${hasFox(count) ? '（妖狐）' : ''}`
 
 // 参加者選出：13〜14人を超える参加者から、複数戦でまんべんなく参加できるように各試合の参加者を選ぶ。
 export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
@@ -78,22 +81,75 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
     window.addEventListener('pointercancel', handleUp)
   }
 
+  // 試合ごとのルール（村の人数・妖狐を人間に数えるか）。未実施の試合は変更でき、終了済みの試合は表示だけ。
+  function renderRule(g: (typeof games)[number]) {
+    const rule = ruleOfGame(g, r.defaultRule)
+    const label = `${villageLabel(rule.playerCount)}${hasFox(rule.playerCount) ? `・妖狐${rule.foxCountsAsHuman ? '=人間' : '≠人間'}` : ''}`
+    const total = rosterHasAi ? g.participantIds.length : g.participantIds.length + aiCount
+    const mismatch = total !== rule.playerCount
+    return (
+      <div className="roster-rule">
+        {g.status === 'planned' ? (
+          <>
+            <select
+              value={rule.playerCount}
+              onChange={(e) => r.setGameRule(g.id, { playerCount: Number(e.target.value) as SupportedPlayerCount })}
+              aria-label={`${g.index}戦目の村の人数`}
+            >
+              {SUPPORTED_PLAYER_COUNTS.map((c) => (
+                <option key={c} value={c}>
+                  {villageLabel(c)}
+                </option>
+              ))}
+            </select>
+            {hasFox(rule.playerCount) && (
+              <label className="toggle-with-labels hint" style={{ display: 'flex', flexDirection: 'row', marginTop: 4, whiteSpace: 'nowrap' }} title="妖狐を人間の人数に数えるか（人狼陣営の勝利条件）">
+                妖狐=人間
+                <span className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    aria-label={`${g.index}戦目：妖狐を人間に数える`}
+                    checked={rule.foxCountsAsHuman}
+                    onChange={(e) => r.setGameRule(g.id, { foxCountsAsHuman: e.target.checked })}
+                  />
+                  <span className="toggle-slider" />
+                </span>
+                {rule.foxCountsAsHuman ? '数える' : '数えない'}
+              </label>
+            )}
+          </>
+        ) : (
+          <div className="hint">{label}</div>
+        )}
+        {g.status === 'planned' && mismatch && <div className="hint error">ルールは{rule.playerCount}人（参加者{total}人）</div>}
+      </div>
+    )
+  }
+
   function apply(gameId: string) {
     const g = games.find((x) => x.id === gameId)!
+    const rule = ruleOfGame(g, r.defaultRule)
+    // 参加者数（AIを含む）が、この試合のルールの村の人数と合うか確かめる。
+    const total = rosterHasAi ? g.participantIds.length : g.participantIds.length + aiCount
+    if (total !== rule.playerCount) {
+      setMessage(`人数が合いません（参加者${total}人${rosterHasAi ? '（AIを含む）' : aiCount > 0 ? `（AI${aiCount}人を含む）` : ''}ですが、${g.index}戦目のルールは${villageLabel(rule.playerCount)}で${rule.playerCount}人が必要です）。`)
+      return
+    }
     const ok = applyParticipants(
       g.participantIds.map((id) => ({ name: nameOf(id), isAi: isAiMember(id) })),
       rosterHasAi,
+      { foxCountsAsHuman: rule.foxCountsAsHuman },
     )
     if (ok) {
-      setMessage(`${g.index}戦目の参加者をプレイヤー登録に反映しました。`)
+      setMessage(`${g.index}戦目の参加者とルール（${villageLabel(rule.playerCount)}${hasFox(rule.playerCount) ? `・妖狐を人間に${rule.foxCountsAsHuman ? '数える' : '数えない'}` : ''}）をプレイヤー登録に反映しました。`)
       onApplied?.()
     } else {
       setMessage(
         game.phase !== 'setup'
           ? 'ゲーム進行中は反映できません。「保存・終了」タブで新規ゲームを始めてから反映してください。'
           : rosterHasAi
-            ? `人数が合いません（参加者${g.participantIds.length}人（AIを含む）は13人か14人である必要があります）。`
-            : `人数が合いません（参加者${g.participantIds.length}人＋AI${aiCount}人は13人か14人である必要があります）。`,
+            ? `人数が合いません（参加者${g.participantIds.length}人（AIを含む）は11・13・14・15人のいずれかである必要があります）。`
+            : `人数が合いません（参加者${g.participantIds.length}人＋AI${aiCount}人は11・13・14・15人のいずれかである必要があります）。`,
       )
     }
   }
@@ -305,18 +361,39 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
             />
           </label>
           <label>
-            1戦の人間の参加人数
-            <WheelField
-              value={r.seats}
-              options={SEAT_OPTIONS}
-              unit="人"
-              title="1戦の人間の参加人数"
-              onCommit={(v) => v != null && r.setSeats(v)}
-              fallback={<input type="number" min={1} max={14} value={r.seats} onChange={(e) => r.setSeats(Number(e.target.value))} style={{ width: 70 }} />}
-            />
+            ルール（既定）
+            <select
+              value={r.defaultRule.playerCount}
+              onChange={(e) => r.setDefaultRule({ playerCount: Number(e.target.value) as SupportedPlayerCount })}
+              aria-label="既定の村の人数"
+              style={{ width: 150 }}
+            >
+              {SUPPORTED_PLAYER_COUNTS.map((c) => (
+                <option key={c} value={c}>
+                  {villageLabel(c)}
+                </option>
+              ))}
+            </select>
           </label>
+          {hasFox(r.defaultRule.playerCount) && (
+            <label className="toggle-with-labels" style={{ flexDirection: 'row', whiteSpace: 'nowrap' }} title="妖狐を人間の人数に数えるか（人狼陣営の勝利条件）">
+              妖狐を人間に
+              数えない
+              <span className="toggle-switch">
+                <input
+                  type="checkbox"
+                  aria-label="既定：妖狐を人間に数える"
+                  checked={r.defaultRule.foxCountsAsHuman}
+                  onChange={(e) => r.setDefaultRule({ foxCountsAsHuman: e.target.checked })}
+                />
+                <span className="toggle-slider" />
+              </span>
+              数える
+            </label>
+          )}
           <span className="hint">
-            {rosterHasAi ? `名簿のAI（出席）: ${aiCount}人。毎試合参加します` : `現在のAI席: ${aiCount}人`}（人間＋AIで13人か14人）
+            {rosterHasAi ? `名簿のAI（出席）: ${aiCount}人。毎試合参加します` : `現在のAI席: ${aiCount}人`}
+            （人間の参加人数は、村の人数 {r.defaultRule.playerCount}人 − AI{aiCount}人 ＝ {Math.max(1, r.defaultRule.playerCount - aiCount)}人）
           </span>
         </div>
         <div className="row" style={{ marginTop: 8 }}>
@@ -343,6 +420,7 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
                       <div className="hint">
                         {g.participantIds.length}人{g.status === 'played' ? '・終了' : ''}
                       </div>
+                      {renderRule(g)}
                     </th>
                   ))}
                   <th>回数</th>

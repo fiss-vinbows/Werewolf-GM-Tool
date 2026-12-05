@@ -8,7 +8,7 @@
 //   AI投票：AIがその日に投票した相手（AIがいる対戦のみ）
 // 表の下（1行ずつ空けて）：投票履歴（プレイヤーごと・日ごとの投票先）、CO履歴、結果公表の履歴、
 // 対戦情報（対戦日・ゲームID・勝利陣営・終了日・人数・ルールメモ・自由メモ）。
-import type { GameState, PlayerId, RoleKey } from './types'
+import { WINNER_LABELS, type GameState, type PlayerId, type RoleKey } from './types'
 
 const JUDGE_ROLES: RoleKey[] = ['seer', 'medium', 'bodyguard']
 const MIN_DAYS = 8
@@ -177,7 +177,7 @@ export function exportResultCsv(game: GameState): string {
   // 対戦の情報。
   const created = new Date(game.meta.createdAt)
   const date = Number.isNaN(created.getTime()) ? '' : created.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' })
-  const winner = game.finished ? (game.winner === 'village' ? '村人陣営' : game.winner === 'wolf' ? '人狼陣営' : '') : '（進行中）'
+  const winner = game.finished ? (game.winner ? WINNER_LABELS[game.winner].replace('勝利', '') : '') : '（進行中）'
   rows.push([])
   rows.push(['対戦日', date])
   rows.push(['ゲームID', game.meta.gameId])

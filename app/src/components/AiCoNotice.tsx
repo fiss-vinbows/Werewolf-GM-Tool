@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { DEFAULT_ROLE_NAMES } from '../domain/types'
-import { pendingAiCoProposals, type AiCoContext, type AiCoKind } from '../domain/ai/coPlan'
+import { formatWolfResult } from '../domain/resultLabel'
+import { claimResultsFor, pendingAiCoProposals, pendingAiResultNotices, type AiCoContext, type AiCoKind } from '../domain/ai/coPlan'
 
 const KIND_LABELS: Record<AiCoKind, string> = {
   normal: 'CO',
@@ -15,6 +16,7 @@ const KIND_LABELS: Record<AiCoKind, string> = {
 export function AiCoNotice({ context }: { context: AiCoContext }) {
   const game = useGameStore((s) => s.game)
   const addCoRecord = useGameStore((s) => s.addCoRecord)
+  const discloseAiResults = useGameStore((s) => s.discloseAiResults)
 
   // 議論タイマーの進み具合に応じて「議論の途中」のCOを出すため、昼画面では1秒ごとに再評価する。
   const [, forceTick] = useState(0)
@@ -29,18 +31,41 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
   const elapsedRatio = t.durationMs > 0 ? Math.min(1, Math.max(0, 1 - remainingMs / t.durationMs)) : 0
 
   const proposals = pendingAiCoProposals(game, context, elapsedRatio)
-  if (proposals.length === 0) return null
+  const resultNotices = pendingAiResultNotices(game)
+  if (proposals.length === 0 && resultNotices.length === 0) return null
   const roleName = (r: keyof typeof DEFAULT_ROLE_NAMES) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+  const nameOf = (id: string) => game.players.find((p) => p.id === id)?.displayName
 
   return (
     <section className="card">
       <h2>AIからのCO通知（GMが口頭で伝えてください）</h2>
+      {resultNotices.map((n) => (
+        <div className="row" key={`res-${n.aiId}`}>
+          <span>
+            <b>AI {nameOf(n.aiId)}</b>（{roleName(n.role)}CO済み）が結果を開示します。
+            <div>
+              {n.results.map((r, i) => `${n.startIndex + i + 1}. ${nameOf(r.targetId)}＝${formatWolfResult(r.result, game.meta.resultLabelStyle)}`).join('　')}
+            </div>
+          </span>
+          <button onClick={() => discloseAiResults(n.aiId)}>発言（結果を記録）</button>
+        </div>
+      ))}
       {proposals.map((c) => {
         const ai = game.players.find((p) => p.id === c.aiId)
+        // 予言者・霊媒師のCOでは、結果をすべて開示する（騙りは適当な結果）。
+        const results = claimResultsFor(game, c.aiId, c.role)
         return (
           <div className="row" key={c.aiId}>
             <span>
               <b>AI {ai?.displayName}</b> が <b>{roleName(c.role)}</b> を{KIND_LABELS[c.kind]}します。<span className="hint">{c.reason}</span>
+              {results.length > 0 && (
+                <div>
+                  開示する結果：
+                  {results
+                    .map((r, i) => `${i + 1}. ${game.players.find((p) => p.id === r.targetId)?.displayName}＝${formatWolfResult(r.result, game.meta.resultLabelStyle)}${c.role === 'seer' && i === 0 && game.day1WhiteNotice === r.targetId && ai?.actualRole === 'seer' ? '（初日白）' : ''}`)
+                    .join('　')}
+                </div>
+              )}
             </span>
             <button
               onClick={() =>
@@ -50,6 +75,7 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
                   day: game.day,
                   // 投票中のCOは「何票目の後か」も記録する。
                   afterVoteCount: context === 'vote' ? game.voteEventCounter : null,
+                  discloseResults: true,
                 })
               }
             >

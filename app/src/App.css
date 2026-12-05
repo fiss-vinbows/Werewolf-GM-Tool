@@ -436,6 +436,12 @@ button {
   flex: 1 1 220px;
 }
 
+/* 妖狐の枠は予言者の枠と同じ幅（上の段の3分の1）にする。残りは村人の枠が使う。 */
+.role-area-row > .role-area-fox {
+  flex: 0 0 calc((100% - 20px) / 3);
+  min-width: 0;
+}
+
 /* 人狼の枠は名前が折り返さないよう、下の段の霊媒師の右端まで伸ばす（予言者＋霊媒師の2つ分の幅）。 */
 .role-area-row > .role-area-wolf {
   flex: 2 1 450px;
@@ -801,6 +807,9 @@ button {
     gap: 6px;
   }
   .role-area-row > .role-area {
+    flex: 1 1 100%;
+  }
+  .role-area-row > .role-area-fox {
     flex: 1 1 100%;
   }
   .player-drop-row {

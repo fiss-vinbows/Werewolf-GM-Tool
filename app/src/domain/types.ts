@@ -8,6 +8,7 @@ export type RoleKey =
   | 'seer'
   | 'medium'
   | 'bodyguard'
+  | 'fox' // 妖狐（15人村のみ。人狼の襲撃で死なず、予言者に予言されると死亡する第三陣営）
 
 // 役職の識別情報(RoleKey)と表示名を分離する(4-9)。
 export const DEFAULT_ROLE_NAMES: Record<RoleKey, string> = {
@@ -17,6 +18,7 @@ export const DEFAULT_ROLE_NAMES: Record<RoleKey, string> = {
   seer: '予言者',
   medium: '霊媒師',
   bodyguard: '狩人',
+  fox: '妖狐',
 }
 
 // 13人時の基準人数（村人以外は人数が変わっても固定。村人だけが人数調整に使う枠）。
@@ -26,23 +28,44 @@ export const ROLE_COUNTS: Record<RoleKey, number> = {
   seer: 1,
   medium: 1,
   bodyguard: 1,
+  fox: 0,
   villager: 6,
 }
 
-export const SUPPORTED_PLAYER_COUNTS = [13, 14] as const
+// 対応する参加人数。
+//  11人村：13人から人狼と村人が1人ずつ減る。
+//  13人村：基準。
+//  14人村：13人に村人が1人増える。
+//  15人村（妖狐）：13人に村人と妖狐が1人ずつ増える。
+export const SUPPORTED_PLAYER_COUNTS = [11, 13, 14, 15] as const
 export type SupportedPlayerCount = (typeof SUPPORTED_PLAYER_COUNTS)[number]
 
-// 人狼・狂人・予言者・霊媒師・狩人の人数は13人時と同じ7人のまま固定し、
-// 増えた分はすべて村人に割り当てる（14人時は村人+1、2026-10-04確定）。
-const FIXED_ROLE_TOTAL = ROLE_COUNTS.wolf + ROLE_COUNTS.madman + ROLE_COUNTS.seer + ROLE_COUNTS.medium + ROLE_COUNTS.bodyguard
+// 妖狐が登場する人数（15人村）。
+export const FOX_PLAYER_COUNT = 15
 
-export function roleCountsFor(playerCount: number): Record<RoleKey, number> {
-  return { ...ROLE_COUNTS, villager: Math.max(0, playerCount - FIXED_ROLE_TOTAL) }
+export function hasFox(playerCount: number): boolean {
+  return playerCount === FOX_PLAYER_COUNT
 }
 
-// 役職確認順(3章)。
+// 人数ごとの役職構成。人狼・狂人・予言者・霊媒師・狩人は13人時と同じ（11人村のみ人狼が1人減る）、
+// 15人村は妖狐が1人入り、残りはすべて村人に割り当てる（14人時は村人+1、2026-10-04確定）。
+export function roleCountsFor(playerCount: number): Record<RoleKey, number> {
+  const counts: Record<RoleKey, number> = { ...ROLE_COUNTS, wolf: playerCount === 11 ? 2 : ROLE_COUNTS.wolf, fox: hasFox(playerCount) ? 1 : 0 }
+  const fixed = counts.wolf + counts.madman + counts.seer + counts.medium + counts.bodyguard + counts.fox
+  return { ...counts, villager: Math.max(0, playerCount - fixed) }
+}
+
+// 妖狐を人間として数えるか（人狼陣営の勝利条件「人狼数 ≧ 人間数」の人数に含めるか）。
+// 古い保存データにはないため、未設定は「数える」とみなす。
+export function foxCountsAsHuman(meta: { foxCountsAsHuman?: boolean }): boolean {
+  return meta.foxCountsAsHuman !== false
+}
+
+// 役職確認順(3章)。妖狐（15人村）は人狼の次、予言者より前に確認する
+// （予言者への初日白に妖狐を選ばないため、予言者の確認前に妖狐を確定させる）。
 export const ROLE_CONFIRM_ORDER: RoleKey[] = [
   'wolf',
+  'fox',
   'seer',
   'medium',
   'bodyguard',
@@ -53,8 +76,20 @@ export const ROLE_CONFIRM_ORDER: RoleKey[] = [
 export const ROLE_LAYOUT_ROWS: RoleKey[][] = [
   ['wolf', 'madman'],
   ['seer', 'medium', 'bodyguard'],
-  ['villager'],
+  ['fox', 'villager'],
 ]
+
+// 参加人数に応じて、登場しない役職（妖狐のいない村の妖狐）を除いた表示レイアウト。
+export function roleLayoutRowsFor(playerCount: number): RoleKey[][] {
+  const counts = roleCountsFor(playerCount)
+  return ROLE_LAYOUT_ROWS.map((row) => row.filter((r) => counts[r] > 0)).filter((row) => row.length > 0)
+}
+
+// 人数に応じた役職確認順（登場しない役職は除く）。
+export function roleConfirmOrderFor(playerCount: number): RoleKey[] {
+  const counts = roleCountsFor(playerCount)
+  return ROLE_CONFIRM_ORDER.filter((r) => counts[r] > 0)
+}
 
 export type PlayerId = string
 
@@ -69,7 +104,7 @@ export type Player = {
   death: {
     day: number
     phase: GamePhase
-    trueCause: 'execution' | 'wolf-attack' | 'other'
+    trueCause: 'execution' | 'wolf-attack' | 'curse' | 'other' // curse＝妖狐が予言されての死亡（呪殺）
     // 参加者へ公開された死因。GMが口頭で発表する内容と紐づく。
     publicCause: string | null
   } | null
@@ -235,6 +270,9 @@ export type GameMeta = {
   defaultTimerSeconds: number
   // 人狼／人間ではないの表記方法（黒・白表記との切り替え）。
   resultLabelStyle: ResultLabelStyle
+  // 妖狐を人間として数えるか（15人村）。人狼陣営の勝利条件「生存人狼数 ≧ 人間数」の人間数に含めるかどうか。
+  // 古い保存データにはない（未設定は「数える」）。
+  foxCountsAsHuman?: boolean
   // 初日白（予言者への通知対象）の決め方。'auto'なら条件が揃った時点でシステムが自動抽選し、
   // 'manual'ならGMが手動で対象を選ぶ（自動抽選は行わない）。
   day1WhiteNoticeMode: Day1WhiteNoticeMode
@@ -259,6 +297,15 @@ export type PauseInterval = {
   end: string | null
 }
 
+// 勝利陣営。妖狐は第三陣営で、村・人狼のどちらが勝つ場面でも生き残っていれば妖狐の勝ち。
+export type Winner = 'village' | 'wolf' | 'fox'
+
+export const WINNER_LABELS: Record<Winner, string> = {
+  village: '村人陣営勝利',
+  wolf: '人狼陣営勝利',
+  fox: '妖狐勝利',
+}
+
 export type GameState = {
   meta: GameMeta
   players: Player[]
@@ -277,11 +324,11 @@ export type GameState = {
   // 議論が終わった（タイマーが0になった、または切り上げボタンが押された）かどうか。
   // trueになるまで投票タブへは移動できない（誤操作防止）。日をまたぐとリセットする。
   discussionEnded: boolean
-  // 初日白（人狼以外の1人を予言者へ通知する対象）。人狼全員と予言者本人の登録が揃った時点で
+  // 初日白（人狼・妖狐以外の1人を予言者へ通知する対象）。人狼全員（妖狐がいれば妖狐も）と予言者本人の登録が揃った時点で
   // 一度だけ抽選し、以後は再抽選しない（3章）。
   day1WhiteNotice: PlayerId | null
   finished: boolean
-  winner: 'village' | 'wolf' | null
+  winner: Winner | null
   history: HistoryEntry[]
   // AIの夜行動の判断記録（5-2）。旧データには存在しないため省略可能。
   aiNightDecisions?: AiNightDecision[]

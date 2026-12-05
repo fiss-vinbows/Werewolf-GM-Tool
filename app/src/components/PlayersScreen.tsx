@@ -1,7 +1,8 @@
 import { useGameStore } from '../store/gameStore'
 import {
   DEFAULT_ROLE_NAMES,
-  ROLE_CONFIRM_ORDER,
+  roleConfirmOrderFor,
+  hasFox,
   SUPPORTED_PLAYER_COUNTS,
   roleCountsFor,
   type RoleKey,
@@ -14,9 +15,9 @@ import { emptySeatName, isEmptySeatName, type RosterMember } from '../domain/ros
 import { useState } from 'react'
 import { WheelField } from './WheelField'
 
-// 「未確認を村人にする」は、それより前の段階（人狼→予言者→霊媒師→狩人→狂人）が
+// 「未確認を村人にする」は、それより前の段階（人狼→妖狐→予言者→霊媒師→狩人→狂人）が
 // すべて確定してから使えるようにする（役職確認順の途中で村人に丸められないようにする）。
-const ROLES_BEFORE_VILLAGER: RoleKey[] = ['wolf', 'seer', 'medium', 'bodyguard', 'madman']
+const ROLES_BEFORE_VILLAGER: RoleKey[] = ['wolf', 'fox', 'seer', 'medium', 'bodyguard', 'madman']
 
 export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
   const game = useGameStore((s) => s.game)
@@ -83,11 +84,11 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
                 <select
                   value={game.meta.playerCount}
                   onChange={(e) => setPlayerCount(Number(e.target.value) as SupportedPlayerCount)}
-                  style={{ width: 100 }}
+                  style={{ width: 140 }}
                 >
                   {SUPPORTED_PLAYER_COUNTS.map((c) => (
                     <option key={c} value={c}>
-                      {c}人
+                      {c}人{hasFox(c) ? '（妖狐）' : ''}
                     </option>
                   ))}
                 </select>
@@ -98,7 +99,11 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
           <p className="hint">参加人数の変更は登録完了前のみ可能です。</p>
         )}
         <p className="hint">
-          役職確認順: {ROLE_CONFIRM_ORDER.map((r) => game.meta.roleNames[r]).join(' → ')}
+          {game.players.length}人村の配役: {roleConfirmOrderFor(game.players.length).concat('villager').map((r) => `${roleName(r)}${roleCounts[r]}`).join('・')}
+          {hasFox(game.players.length) && '（妖狐は人狼の襲撃で死なず、予言されると死亡する第三陣営。生き残れば妖狐の勝ち）'}
+        </p>
+        <p className="hint">
+          役職確認順: {roleConfirmOrderFor(game.players.length).map((r) => roleName(r)).join(' → ')}
           　AI参加時は人間の役職確認前にAIの実役職を登録してください。
         </p>
         {game.phase === 'setup' && rosterOptions.length > 0 && (
@@ -187,7 +192,7 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
             未確認（{unassignedCount}人）を村人にする
           </button>
           {!earlyStagesDone && (
-            <span className="hint">（人狼→予言者→霊媒師→狩人→狂人の確定が終わるまで使えません）</span>
+            <span className="hint">（{roleConfirmOrderFor(game.players.length).map((r) => roleName(r)).join('→')}の確定が終わるまで使えません）</span>
           )}
           <button
             disabled={!validation.valid}
@@ -200,7 +205,7 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
         </div>
         <p className="hint">「登録を完了して1日目へ進む」を押すと、未確認は自動的に村人として登録され、1日目に移行します。</p>
         <p className="hint">
-          初日白（{roleName('seer')}の枠の右側）は、人狼以外の1人としてGMから{roleName('seer')}へ口頭で伝えてください。
+          初日白（{roleName('seer')}の枠の右側）は、人狼{hasFox(game.players.length) && `・${roleName('fox')}`}以外の1人としてGMから{roleName('seer')}へ口頭で伝えてください。
           手動選択にしている場合は、そこで対象を選びます（設定タブで切り替え）。
         </p>
         {!validation.valid && (

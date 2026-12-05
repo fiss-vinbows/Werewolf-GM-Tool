@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createInitialGameState, createInitialPlayers, newEventId } from '../domain/factory'
-import { ROLE_COUNTS, type SupportedPlayerCount } from '../domain/types'
+import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
+import { claimResultsFor, pendingAiResultNotices } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak } from '../domain/speech'
 import { AI_VOTE_POLICY_VERSION, centralVoteOrder, decideVote } from '../domain/ai/vote'
@@ -48,6 +49,7 @@ function createStateKeepingSettings(prev: GameState): GameState {
     defaultTimerSeconds: m.defaultTimerSeconds,
     resultLabelStyle: m.resultLabelStyle,
     day1WhiteNoticeMode: m.day1WhiteNoticeMode,
+    foxCountsAsHuman: m.foxCountsAsHuman,
   }
   const durationMs = prev.dayTimer.durationMs
   fresh.dayTimer = { ...fresh.dayTimer, durationMs, remainingMs: durationMs }
@@ -116,18 +118,26 @@ function ensureNightRecord(state: GameState, day: number): NightRecord {
   return record
 }
 
-// 勝敗条件（人狼全滅で村人陣営勝利／生存人狼数がそれ以外の生存者数以上で人狼陣営勝利）を満たしたら自動確定する。
-function computeWinner(players: Player[]): 'village' | 'wolf' | null {
+// 勝敗条件（人狼全滅で村人陣営勝利／生存人狼数が人間数以上で人狼陣営勝利）を満たしたら自動確定する。
+// 人間数は人狼以外の生存者数（狂人を含む）。妖狐は設定（foxCountsAsHuman）で人間数に含めるかを切り替える。
+// 妖狐は第三陣営で、どちらの勝利条件を満たした場面でも妖狐が生存していれば妖狐の勝ち。
+export function computeWinner(players: Player[], countFoxAsHuman = true): Winner | null {
   const aliveWolves = players.filter((p) => p.alive && p.actualRole === 'wolf').length
-  const aliveOthers = players.filter((p) => p.alive && p.actualRole !== 'wolf').length
-  if (aliveWolves === 0) return 'village'
-  if (aliveWolves >= aliveOthers) return 'wolf'
+  const foxAlive = players.some((p) => p.alive && p.actualRole === 'fox')
+  const humans = players.filter((p) => p.alive && p.actualRole !== 'wolf' && (countFoxAsHuman || p.actualRole !== 'fox')).length
+  if (aliveWolves === 0) return foxAlive ? 'fox' : 'village'
+  if (aliveWolves >= humans) return foxAlive ? 'fox' : 'wolf'
   return null
+}
+
+// 試合ごとのルールをゲーム設定へ反映する（ルールの指定がなければそのまま）。
+function withRule(meta: GameState['meta'], rule?: { foxCountsAsHuman: boolean }): GameState['meta'] {
+  return rule ? { ...meta, foxCountsAsHuman: rule.foxCountsAsHuman, updatedAt: new Date().toISOString() } : meta
 }
 
 function applyAutoWin(g: GameState): GameState {
   if (g.finished) return g
-  const winner = computeWinner(g.players)
+  const winner = computeWinner(g.players, foxCountsAsHuman(g.meta))
   if (!winner) return g
   return { ...g, finished: true, winner, phase: 'finished' }
 }
@@ -144,13 +154,14 @@ type GameStore = {
   updateMeta: (patch: Partial<GameState['meta']>) => void
   setRoleName: (role: RoleKey, name: string) => void
 
-  // 参加人数（13/14）を変更する。登録完了前（setupフェーズ）のみ有効。
+  // 参加人数（11/13/14/15）を変更する。登録完了前（setupフェーズ）のみ有効。
   setPlayerCount: (count: SupportedPlayerCount) => void
   setPlayerName: (id: PlayerId, name: string) => void
   // 参加者選出タブで選んだ名前を、AI以外の席へ順に反映する（登録完了前のみ）。人数も合わせる。
   // 参加者選出の結果をプレイヤー登録に反映する。replaceAi が true なら AI席も entries のとおりに置き換え、
   // false なら（名簿にAIがいない従来の使い方）今のAI席を残して人間の席だけに名前を入れる。
-  applyParticipants: (entries: { name: string; isAi: boolean }[], replaceAi: boolean) => boolean
+  // rule を渡すと、試合ごとのルール（妖狐を人間に数えるか）もゲーム設定へ反映する。
+  applyParticipants: (entries: { name: string; isAi: boolean }[], replaceAi: boolean, rule?: { foxCountsAsHuman: boolean }) => boolean
   // 1つの席の名前とAIかどうかをまとめて設定する（プレイヤー登録のタップ選択用）。
   setPlayerSeat: (id: PlayerId, seat: { displayName: string; isAi: boolean }) => void
   // すべての席を空き（「プレイヤーN」・人間）に戻す。
@@ -172,8 +183,18 @@ type GameStore = {
   // 議論終了（タイマー0 or 切り上げ）を記録する。投票タブの解禁に使う。
   endDiscussion: () => void
 
-  addCoRecord: (input: { playerId: PlayerId; claimedRole: RoleKey; day: number; note?: string; afterVoteCount?: number | null }) => void
+  addCoRecord: (input: {
+    playerId: PlayerId
+    claimedRole: RoleKey
+    day: number
+    note?: string
+    afterVoteCount?: number | null
+    // 予言者・霊媒師AIのCO時に、持っている（騙りなら適当な）結果をすべて公表結果として記録する。
+    discloseResults?: boolean
+  }) => void
   retractCoRecord: (coId: string) => void
+  // CO済みAIの新しい結果（前日の夜・処刑の分）をまとめて公表結果として記録する。
+  discloseAiResults: (playerId: PlayerId) => void
   // 誤記取り消し：GMの入力ミスとして記録自体を消す（本当に起きたCO撤回とは区別する、4-7）。
   eraseCoRecord: (coId: string) => void
   changeCoRecord: (input: {
@@ -234,7 +255,7 @@ type GameStore = {
   skipGuardAction: (day: number) => void
   setWolfAction: (input: { day: number; targetId: PlayerId }) => void
 
-  finishGame: (winner: 'village' | 'wolf') => void
+  finishGame: (winner: Winner) => void
 
   // 参加者の表示名だけを残し、それ以外の登録・進行記録をすべて初期化する。
   resetKeepingNames: () => void
@@ -328,7 +349,14 @@ export const useGameStore = create<GameStore>()(
                   }),
                 ]
               : current.slice(0, count)
-          return { game: { ...s.game, players, meta: { ...s.game.meta, playerCount: count } } }
+          // 人狼の人数や妖狐の有無が変わる人数変更（11人村・15人村との行き来）では、登録済みの実役職が
+          // 新しい配役と合わなくなるため、すべて未確認に戻す。13⇔14人は村人が増減するだけなのでそのまま残す。
+          const before = roleCountsFor(current.length)
+          const after = roleCountsFor(count)
+          const compositionChanged = before.wolf !== after.wolf || before.fox !== after.fox
+          const finalPlayers = compositionChanged ? players.map((p) => ({ ...p, actualRole: null })) : players
+          const day1WhiteNotice = compositionChanged ? null : s.game.day1WhiteNotice
+          return { game: { ...s.game, players: finalPlayers, day1WhiteNotice, meta: { ...s.game.meta, playerCount: count } } }
         })
       },
 
@@ -339,32 +367,32 @@ export const useGameStore = create<GameStore>()(
         }))
       },
 
-      applyParticipants: (entries, replaceAi) => {
+      applyParticipants: (entries, replaceAi, rule) => {
         const g0 = get().game
         if (g0.phase !== 'setup') return false
         const names = entries.filter((e) => !e.isAi).map((e) => e.name)
         if (!replaceAi) {
           const aiCount = g0.players.filter((p) => p.isAi).length
           const total = names.length + aiCount
-          if (total !== 13 && total !== 14) return false
+          if (!(SUPPORTED_PLAYER_COUNTS as readonly number[]).includes(total)) return false
           if (total !== g0.meta.playerCount) get().setPlayerCount(total as SupportedPlayerCount)
           get().pushHistory('参加者の反映')
           set((s) => {
             let i = 0
             const players = s.game.players.map((p) => (p.isAi ? p : { ...p, displayName: names[i++] ?? p.displayName }))
-            return { game: { ...s.game, players } }
+            return { game: { ...s.game, players, meta: withRule(s.game.meta, rule) } }
           })
           return true
         }
         // 人間を先、AIを後ろの席に並べる。
         const ordered = [...entries.filter((e) => !e.isAi), ...entries.filter((e) => e.isAi)]
         const total = ordered.length
-        if (total !== 13 && total !== 14) return false
+        if (!(SUPPORTED_PLAYER_COUNTS as readonly number[]).includes(total)) return false
         if (total !== g0.meta.playerCount) get().setPlayerCount(total as SupportedPlayerCount)
         get().pushHistory('参加者の反映')
         set((s) => {
           const players = s.game.players.map((p, i) => ({ ...p, displayName: ordered[i].name, isAi: ordered[i].isAi }))
-          return { game: { ...s.game, players } }
+          return { game: { ...s.game, players, meta: withRule(s.game.meta, rule) } }
         })
         return true
       },
@@ -396,16 +424,18 @@ export const useGameStore = create<GameStore>()(
           const players = s.game.players.map((p) => (p.id === id ? { ...p, actualRole: role } : p))
           const wolves = players.filter((p) => p.actualRole === 'wolf')
           const seer = players.find((p) => p.actualRole === 'seer')
-          // 初日白：人狼全員と予言者本人の登録が揃った時点で、人狼と予言者本人を除く参加者から
+          // 初日白：人狼全員（妖狐のいる村は妖狐も）と予言者本人の登録が揃った時点で、人狼・妖狐と予言者本人を除く参加者から
           // 一度だけ抽選する（3章）。条件が崩れたら（訂正等）取り消し、揃い直したら再抽選する。
           // 手動モード（day1WhiteNoticeMode: 'manual'）ではGMが選ぶため、自動抽選・自動取消は行わない。
-          const conditionMet = wolves.length === ROLE_COUNTS.wolf && !!seer
+          const required = roleCountsFor(players.length)
+          const foxes = players.filter((p) => p.actualRole === 'fox')
+          const conditionMet = wolves.length === required.wolf && foxes.length === required.fox && !!seer
           let day1WhiteNotice = s.game.day1WhiteNotice
           if (s.game.meta.day1WhiteNoticeMode !== 'manual') {
             if (!conditionMet) {
               day1WhiteNotice = null
             } else if (!day1WhiteNotice || !players.some((p) => p.id === day1WhiteNotice)) {
-              const candidates = players.filter((p) => p.actualRole !== 'wolf' && p.id !== seer!.id)
+              const candidates = players.filter((p) => p.actualRole !== 'wolf' && p.actualRole !== 'fox' && p.id !== seer!.id)
               const pick = candidates[Math.floor(Math.random() * candidates.length)]
               day1WhiteNotice = pick ? pick.id : null
             }
@@ -481,7 +511,7 @@ export const useGameStore = create<GameStore>()(
         set((s) => (s.game.discussionEnded ? s : { game: { ...s.game, discussionEnded: true } }))
       },
 
-      addCoRecord: ({ playerId, claimedRole, day, note, afterVoteCount }) => {
+      addCoRecord: ({ playerId, claimedRole, day, note, afterVoteCount, discloseResults }) => {
         get().pushHistory('CO記録の追加')
         set((s) => {
           const g = cloneState(s.game)
@@ -499,6 +529,50 @@ export const useGameStore = create<GameStore>()(
           }
           g.coRecords.push(record)
           g.eventCounter += 1
+          if (discloseResults && (claimedRole === 'seer' || claimedRole === 'medium')) {
+            claimResultsFor(g, playerId, claimedRole).forEach((r, i) => {
+              g.resultClaims.push({
+                id: newEventId('claim'),
+                eventOrder: nextEventOrder(g),
+                coId: record.id,
+                kind: claimedRole,
+                speakerId: playerId,
+                targetId: r.targetId,
+                targetDay: i + 1,
+                announcedDay: g.day,
+                result: r.result,
+                recordedAt: new Date().toISOString(),
+                retracted: false,
+              })
+              g.eventCounter += 1
+            })
+          }
+          return { game: g }
+        })
+      },
+
+      discloseAiResults: (playerId) => {
+        const n = pendingAiResultNotices(get().game).find((x) => x.aiId === playerId)
+        if (!n) return
+        get().pushHistory('AIの結果開示')
+        set((s) => {
+          const g = cloneState(s.game)
+          n.results.forEach((r, i) => {
+            g.resultClaims.push({
+              id: newEventId('claim'),
+              eventOrder: nextEventOrder(g),
+              coId: n.coId,
+              kind: n.role,
+              speakerId: playerId,
+              targetId: r.targetId,
+              targetDay: n.startIndex + i + 1,
+              announcedDay: g.day,
+              result: r.result,
+              recordedAt: new Date().toISOString(),
+              retracted: false,
+            })
+            g.eventCounter += 1
+          })
           return { game: g }
         })
       },
@@ -849,6 +923,13 @@ export const useGameStore = create<GameStore>()(
           const result: 'wolf' | 'not-wolf' = target?.actualRole === 'wolf' ? 'wolf' : 'not-wolf'
           record.seer = { day, targetId, result }
           record.seerSkipped = false
+          // 妖狐は予言されると死亡する（呪殺）。結果は人間判定。参加者には襲撃死と同じ「襲撃」として見せる
+          // （襲撃で死なない妖狐が死んだことで、妖狐の存在が分からないようにするため）。
+          if (target?.actualRole === 'fox' && target.alive) {
+            g.players = g.players.map((p) =>
+              p.id === targetId ? { ...p, alive: false, death: { day, phase: 'night', trueCause: 'curse', publicCause: '襲撃' } } : p,
+            )
+          }
           return { game: g }
         })
       },
@@ -896,12 +977,14 @@ export const useGameStore = create<GameStore>()(
           const success = record.wolf.targetId === targetId
           record.bodyguard = { day, targetId, success }
           record.guardSkipped = false
+          // 襲撃先が妖狐なら、護衛の成否にかかわらず襲撃は失敗のまま（妖狐は襲撃で死なない）。
+          const attackedFox = g.players.find((p) => p.id === record.wolf!.targetId)?.actualRole === 'fox'
           if (success) {
-            // 護衛成功：襲撃を無効化し、仮に反映していた死亡を取り消す。
+            // 護衛成功：襲撃を無効化し、仮に反映していた襲撃死を取り消す（呪殺された妖狐は蘇生しない）。
             record.wolf.success = false
-            g.players = g.players.map((p) => (p.id === targetId ? { ...p, alive: true, death: null } : p))
+            g.players = g.players.map((p) => (p.id === targetId && p.death?.trueCause === 'wolf-attack' ? { ...p, alive: true, death: null } : p))
           } else {
-            record.wolf.success = true
+            record.wolf.success = !attackedFox
           }
           return { game: applyAutoWin(g) }
         })
@@ -924,10 +1007,14 @@ export const useGameStore = create<GameStore>()(
         set((s) => {
           const g = cloneState(s.game)
           const record = ensureNightRecord(g, day)
-          record.wolf = { day, targetId, success: true }
-          g.players = g.players.map((p) =>
-            p.id === targetId ? { ...p, alive: false, death: { day, phase: 'night', trueCause: 'wolf-attack', publicCause: '襲撃' } } : p,
-          )
+          // 妖狐は人狼に襲撃されても死亡しない（襲撃は失敗する）。
+          const targetIsFox = g.players.find((p) => p.id === targetId)?.actualRole === 'fox'
+          record.wolf = { day, targetId, success: !targetIsFox }
+          if (!targetIsFox) {
+            g.players = g.players.map((p) =>
+              p.id === targetId ? { ...p, alive: false, death: { day, phase: 'night', trueCause: 'wolf-attack', publicCause: '襲撃' } } : p,
+            )
+          }
           // 護衛によって蘇生される可能性があるため、勝敗判定は狩人の護衛処理の確定後に行う。
           return { game: g }
         })

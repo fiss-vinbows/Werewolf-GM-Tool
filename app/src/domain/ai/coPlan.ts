@@ -4,6 +4,7 @@
 // 方針：
 //  ・真の予言者・霊媒師は潜伏せずCOするが、COする日と日の中での時期にランダム性を持たせる（normal）。
 //  ・狩人は潜伏するが、他者が狩人COしたら（遅れる場合もあるが）対抗COする（counter）。
+//  ・真の予言者・霊媒師も、他者が同じ役職をCOしたら予定日を待たず対抗COする。人狼・狂人も上限の範囲で対抗して騙る。
 //  ・投票が自分に集まったら、狩人は狩人COで、人狼・狂人は役職を騙って回避COする（avoid、即時）。
 //  ・人狼・狂人は、状況が揃えば1〜3日目のどこかで予言者・霊媒師を騙る（fake）。騙らない場合もある。
 //    騙りで出られるのは、予言者は3人目まで、霊媒師は2人目まで（霊媒師の3人目は本物のみ）。
@@ -11,7 +12,7 @@
 //
 // ランダム性は「ゲームID＋AI＋用途」から決まる擬似乱数で、再描画・1つ戻る・再読込でも結果が変わらない。
 import { canSpeak } from '../speech'
-import type { GameState, PlayerId, RoleKey, VoteRound } from '../types'
+import type { GameState, Player, PlayerId, RoleKey, VoteRound } from '../types'
 
 export type AiCoKind = 'normal' | 'counter' | 'fake' | 'avoid'
 // 提案を出す画面。昼：議論中／投票：投票画面。
@@ -117,7 +118,7 @@ function avoidReason(game: GameState, selfId: PlayerId): string | null {
 export function pendingAiCoProposals(game: GameState, context: AiCoContext, elapsedRatio = 0): AiCoProposal[] {
   const result: AiCoProposal[] = []
   for (const p of game.players) {
-    if (!p.isAi || !p.actualRole || p.actualRole === 'villager') continue
+    if (!p.isAi || !p.actualRole || p.actualRole === 'villager' || p.actualRole === 'fox') continue
     if (!canSpeak(game, p.id)) continue
     if (game.coRecords.some((c) => c.playerId === p.id)) continue
     const cand = propose(game, p.id, p.actualRole)
@@ -145,6 +146,16 @@ function propose(game: GameState, aiId: PlayerId, role: RoleKey): Candidate | nu
   // 2. 真の予言者・霊媒師：COする日を1〜3日目から抽選（55%/30%/15%）。時期も日ごとに抽選。
   //    2日目以降のCOを選んだ場合、それまでは潜伏する（潜伏中に死亡して不明のまま終わることもある）。
   if (role === 'seer' || role === 'medium') {
+    // 他のプレイヤーが同じ役職をCOしていたら、予定日を待たずに対抗COする。
+    const rivals = game.coRecords.filter((c) => c.status === 'active' && c.claimedRole === role && c.playerId !== aiId)
+    if (rivals.length > 0) {
+      const firstDay = Math.min(...rivals.map((c) => c.day))
+      const delay = roll(game, aiId, 'trueCounterDelay') < 0.75 ? 0 : 1
+      if (day >= firstDay + delay) {
+        const reason = delay === 0 ? '他のプレイヤーが同じ役職をCOしたため、対抗COします。' : '他のプレイヤーのCOを1日様子見したうえで、対抗COします。'
+        return { proposal: { aiId, role, kind: 'counter', reason }, slot: pickSlot(game, aiId, `trueCounter|${day}`) }
+      }
+    }
     const coDay = pickDay(roll(game, aiId, 'coDay'), [0.55, 0.3, 0.15])
     if (day < coDay) return null
     const late = day > coDay
@@ -162,6 +173,25 @@ function propose(game: GameState, aiId: PlayerId, role: RoleKey): Candidate | nu
     if (day < firstDay + delay) return null
     const reason = delay === 0 ? '他のプレイヤーが狩人COしたため、対抗COします。' : '他のプレイヤーの狩人COを1日様子見したうえで、対抗COします。'
     return { proposal: { aiId, role, kind: 'counter', reason }, slot: pickSlot(game, aiId, `counter|${day}`) }
+  }
+
+  // 4-0. 人狼・狂人の騙りの対抗CO：予言者・霊媒師COが出たら、上限の範囲内で対抗して騙る（人狼60%・狂人70%）。
+  //      COを見てすぐ、または1日様子見してから出る。
+  if (role === 'wolf' || role === 'madman') {
+    const order: RoleKey[] = roll(game, aiId, 'fakePref') < 0.5 ? ['seer', 'medium'] : ['medium', 'seer']
+    for (const r of order) {
+      const rivals = game.coRecords.filter((c) => c.status === 'active' && c.claimedRole === r && c.playerId !== aiId)
+      if (rivals.length === 0 || !canFake(game, r, aiId)) continue
+      if (roll(game, aiId, `counterFake|${r}`) >= (role === 'madman' ? 0.7 : 0.6)) continue
+      const firstDay = Math.min(...rivals.map((c) => c.day))
+      const delay = roll(game, aiId, `counterFakeDelay|${r}`) < 0.7 ? 0 : 1
+      if (day < firstDay + delay) continue
+      const label = r === 'seer' ? '予言者' : '霊媒師'
+      return {
+        proposal: { aiId, role: r, kind: 'counter', reason: `${label}COが${rivals.length}人いるため、対抗して${label}を騙ります（騙り）。` },
+        slot: pickSlot(game, aiId, `fakeCounter|${day}`),
+      }
+    }
   }
 
   // 4. 人狼・狂人の騙りCO：騙るかどうか、騙り始める日（1〜3日目）、時期を抽選。状況が揃わなければ騙らない。
@@ -192,4 +222,83 @@ function propose(game: GameState, aiId: PlayerId, role: RoleKey): Candidate | nu
     }
   }
   return null
+}
+
+export type DisclosedResult = { targetId: PlayerId; result: 'wolf' | 'not-wolf' }
+
+// AIが予言者・霊媒師としてCOするときに開示する結果の一覧（順番どおり）。
+//  ・真の予言者：初日白＋翌日以降に確定した各夜の結果。真の霊媒師：確定済みの各霊媒結果。
+//  ・騙り（人狼・狂人）：同じ件数だけ、ゲームIDとAIから決まる擬似乱数で作った適当な結果。
+//    人狼は仲間に白を出すとは限らず、村側に黒を出すこともある。狂人は誰が人狼か知らないので完全に当て推量。
+export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole: RoleKey): DisclosedResult[] {
+  const me = game.players.find((x) => x.id === playerId)
+  if (!me || !me.actualRole || (claimedRole !== 'seer' && claimedRole !== 'medium')) return []
+  const nights = [...game.nightRecords].filter((n) => n.day < game.day).sort((a, b) => a.day - b.day)
+
+  // 真の役職：持っている結果をそのまま開示する。
+  if (me.actualRole === claimedRole) {
+    const list: DisclosedResult[] = []
+    if (claimedRole === 'seer') {
+      if (game.day1WhiteNotice) list.push({ targetId: game.day1WhiteNotice, result: 'not-wolf' })
+      for (const n of nights) if (n.seer) list.push({ targetId: n.seer.targetId, result: n.seer.result })
+    } else {
+      for (const n of nights) if (n.medium) list.push({ targetId: n.medium.targetId, result: n.medium.result })
+    }
+    return list
+  }
+  if (me.actualRole !== 'wolf' && me.actualRole !== 'madman') return []
+
+  // 騙り：結果の色を決める。
+  const colorOf = (targetId: PlayerId, salt: string): 'wolf' | 'not-wolf' => {
+    const target = game.players.find((x) => x.id === targetId)
+    const r = roll(game, playerId, `fakeColor|${salt}`)
+    if (me.actualRole === 'madman') return r < 0.3 ? 'wolf' : 'not-wolf'
+    return target?.actualRole === 'wolf' ? (r < 0.25 ? 'wolf' : 'not-wolf') : r < 0.3 ? 'wolf' : 'not-wolf'
+  }
+
+  const list: DisclosedResult[] = []
+  if (claimedRole === 'seer') {
+    // 初日の1件＋確定済みの夜の数だけ、生存者を優先して対象を選ぶ。
+    const count = 1 + Math.max(0, game.day - 1)
+    const used = new Set<PlayerId>()
+    for (let i = 0; i < count; i++) {
+      // 翌日以降も結果が変わらないよう、その夜の時点で生きていた人から選ぶ（生死は夜ごとに固定された記録から判定）。
+      const base = game.players.filter((x) => x.id !== playerId && !used.has(x.id))
+      const deadAt = (x: Player) => !!x.death && ((x.death.phase === 'execution' && x.death.day <= i) || (x.death.phase !== 'execution' && x.death.day < i))
+      const alive = base.filter((x) => !deadAt(x))
+      const cands = (alive.length > 0 ? alive : base).sort((a, b) => roll(game, playerId, `fakeTarget|${i}|${a.id}`) - roll(game, playerId, `fakeTarget|${i}|${b.id}`))
+      const target = cands[0]
+      if (!target) break
+      used.add(target.id)
+      list.push({ targetId: target.id, result: colorOf(target.id, `seer|${i}|${target.id}`) })
+    }
+  } else {
+    // 霊媒師：確定済みの日の処刑者について結果を出す。
+    const days = new Set(nights.map((n) => n.day))
+    for (let d = 1; d < game.day; d++) days.add(d)
+    for (const d of [...days].sort((a, b) => a - b)) {
+      const last = game.voteRounds.filter((r) => r.day === d && r.resolved).slice(-1)[0]
+      if (!last?.executedId) continue
+      list.push({ targetId: last.executedId, result: colorOf(last.executedId, `medium|${d}`) })
+    }
+  }
+  return list
+}
+
+// すでにCO済みのAI（予言者・霊媒師）が、新たに開示すべき結果（前日の夜・処刑の分）。
+// 議論が始まったらすぐ、GMが口頭で伝える。
+export type AiResultNotice = { aiId: PlayerId; role: 'seer' | 'medium'; coId: string; startIndex: number; results: DisclosedResult[] }
+
+export function pendingAiResultNotices(game: GameState): AiResultNotice[] {
+  const out: AiResultNotice[] = []
+  for (const p of game.players) {
+    if (!p.isAi || !canSpeak(game, p.id)) continue
+    const co = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active' && (c.claimedRole === 'seer' || c.claimedRole === 'medium'))
+    if (!co) continue
+    const role = co.claimedRole as 'seer' | 'medium'
+    const done = game.resultClaims.filter((c) => c.speakerId === p.id && c.kind === role).length
+    const all = claimResultsFor(game, p.id, role)
+    if (all.length > done) out.push({ aiId: p.id, role, coId: co.id, startIndex: done, results: all.slice(done) })
+  }
+  return out
 }

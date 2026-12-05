@@ -1,4 +1,4 @@
-import type { GameState } from './types'
+import { WINNER_LABELS, type GameState } from './types'
 import { formatWolfResult } from './resultLabel'
 
 export function exportGameJson(game: GameState): string {
@@ -8,6 +8,7 @@ export function exportGameJson(game: GameState): string {
 const TRUE_CAUSE_LABELS: Record<string, string> = {
   execution: '処刑',
   'wolf-attack': '襲撃死',
+  curse: '呪殺',
   other: 'その他',
 }
 
@@ -81,11 +82,11 @@ export function exportGameText(game: GameState): string {
     }
     if (n.wolf) {
       const t = game.players.find((p) => p.id === n.wolf!.targetId)
-      lines.push(`    襲撃: ${t?.displayName} (${n.wolf.success ? '成功(死亡)' : '失敗(護衛成功)'})`)
+      lines.push(`    襲撃: ${t?.displayName} (${n.wolf.success ? '成功(死亡)' : t?.actualRole === 'fox' ? '失敗(妖狐)' : '失敗(護衛成功)'})`)
     }
   }
   lines.push('')
-  lines.push(`■ 勝敗: ${game.finished ? (game.winner === 'village' ? '村人陣営勝利' : game.winner === 'wolf' ? '人狼陣営勝利' : '未確定') : '進行中'}`)
+  lines.push(`■ 勝敗: ${game.finished ? (game.winner ? WINNER_LABELS[game.winner] : '未確定') : '進行中'}`)
   return lines.join('\n')
 }
 

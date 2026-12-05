@@ -1,4 +1,14 @@
 // 参加者選出（13〜14人を超える参加者から、複数戦でまんべんなく参加できるように選ぶ）。
+import type { SupportedPlayerCount } from './types'
+
+// 試合ごとのルール。村の人数（11人村・13人村・14人村・15人村（妖狐あり））と、
+// 妖狐を人間の人数に数えるか（15人村のみ有効）。プレイヤー登録へ反映するときに、ゲーム設定へ引き継ぐ。
+export type GameRule = {
+  playerCount: SupportedPlayerCount
+  foxCountsAsHuman: boolean
+}
+
+export const DEFAULT_GAME_RULE: GameRule = { playerCount: 13, foxCountsAsHuman: true }
 
 // isAi：AIプレイヤー（出席にしているAIは毎試合参加し、人間のように交代はしない）。
 export type RosterMember = { id: string; name: string; present: boolean; isAi?: boolean }
@@ -41,6 +51,13 @@ export type RosterGame = {
   index: number // 何戦目か（1始まり）
   participantIds: string[]
   status: 'planned' | 'played'
+  // この試合のルール。古い保存データにはない（その場合は既定のルールを使う）。
+  rule?: GameRule
+}
+
+// 試合のルール（未設定なら既定のルール）。
+export function ruleOfGame(game: RosterGame, fallback: GameRule = DEFAULT_GAME_RULE): GameRule {
+  return game.rule ?? fallback
 }
 
 // 残りの試合の参加者を割り当てる。参加回数（済み＋予定）が少ない人を優先し、

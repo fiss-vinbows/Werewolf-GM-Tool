@@ -140,6 +140,7 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
   }
 
   const roleName = (r: string) => game.meta.roleNames[r as keyof typeof game.meta.roleNames] ?? r
+  const roleOf = (id: string) => game.players.find((p) => p.id === id)?.actualRole
   const nameOf = (id: string) => game.players.find((p) => p.id === id)?.displayName ?? id
   const resultText = (r: 'wolf' | 'not-wolf') => formatWolfResult(r, game.meta.resultLabelStyle)
 
@@ -250,7 +251,10 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
           {!wolfDone && aiWolf && !aiDecidesWolf && <span className="hint">（AI {aiWolf.displayName} は人間の仲間が決めた襲撃先に従います）</span>}
           {!wolfDone && aiSuggestion('wolf', aiDecidesWolf, wolfCandidates, (t) => setWolfAction({ day: game.day, targetId: t }))}
           {wolfDone ? (
-            <span className="night-result">記録済み: {nameOf(night!.wolf!.targetId)} を襲撃</span>
+            <span className="night-result">
+              記録済み: {nameOf(night!.wolf!.targetId)} を襲撃
+              {roleOf(night!.wolf!.targetId) === 'fox' && `（${roleName('fox')}のため襲撃は失敗・死亡しません）`}
+            </span>
           ) : (
             <>
               <select value={wolfTarget || wolfCandidates[0]?.id || ''} onChange={(e) => setWolfTarget(e.target.value)}>
@@ -273,6 +277,7 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
           {night?.seer && (
             <span className="night-result">
               記録済み: {nameOf(night.seer.targetId)} → {resultText(night.seer.result)}
+              {roleOf(night.seer.targetId) === 'fox' && `（${roleName('fox')}を呪殺：死亡します）`}
             </span>
           )}
           {night?.seerSkipped && <span className="night-result">予言者はすでに死亡（自動スキップ）</span>}

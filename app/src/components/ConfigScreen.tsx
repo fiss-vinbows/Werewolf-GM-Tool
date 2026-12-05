@@ -96,6 +96,25 @@ export function ConfigScreen() {
           </span>
         </label>
         <label className="row" style={{ alignItems: 'center' }}>
+          <span>妖狐を人間の人数に数えるか（15人村・人狼陣営の勝利条件）</span>
+          <span className="toggle-with-labels">
+            数えない
+            <span className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={game.meta.foxCountsAsHuman !== false}
+                onChange={(e) => updateMeta({ foxCountsAsHuman: e.target.checked })}
+              />
+              <span className="toggle-slider" />
+            </span>
+            数える
+          </span>
+        </label>
+        <p className="hint">
+          人狼陣営の勝利条件「生存人狼数 ≧ 人間数」の人間数に、妖狐を含めるかどうかの設定です（15人村のみ有効）。
+          妖狐が生き残っている間に勝敗が決まった場合は、どちらの設定でも妖狐の勝ちです。
+        </p>
+        <label className="row" style={{ alignItems: 'center' }}>
           <span>初日白（予言者への通知対象）の決め方</span>
           <span className="toggle-with-labels">
             自動抽選
@@ -111,7 +130,7 @@ export function ConfigScreen() {
           </span>
         </label>
         <p className="hint">
-          自動抽選：人狼全員と予言者本人の登録が揃った時点で、システムが人狼・予言者以外から自動で1人抽選します。
+          自動抽選：人狼全員（15人村は妖狐も）と予言者本人の登録が揃った時点で、システムが人狼・妖狐・予言者以外から自動で1人抽選します。
           手動選択：GMが「実役職の割り振り」画面で対象を直接選びます（自動抽選は行いません）。
         </p>
       </section>

@@ -65,7 +65,7 @@ export function simulateGame(params: AiParams, pattern: FakePattern, rng: Rng, l
   const medium = byRole('medium')[0]
   const madman = byRole('madman')[0]
   const bodyguard = byRole('bodyguard')[0]
-  // 初日白：人狼と予言者以外から抽選。
+  // 初日白：人狼・妖狐と予言者以外から抽選（シミュレーターは妖狐なし）。
   g.day1WhiteNotice = pickOne(ids.filter((id) => roleOf(id) !== 'wolf' && id !== seer), rng)
 
   // 騙り役の割り当て。

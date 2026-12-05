@@ -3,6 +3,7 @@ import { useGameStore } from '../store/gameStore'
 import { downloadTextFile, exportGameJson, exportGameText } from '../domain/export'
 import { exportResultCsv } from '../domain/exportCsv'
 import { RoleRoster } from './RoleRoster'
+import { DEFAULT_ROLE_NAMES, WINNER_LABELS, foxCountsAsHuman, hasFox, type RoleKey } from '../domain/types'
 
 export function SaveScreen() {
   const game = useGameStore((s) => s.game)
@@ -11,6 +12,9 @@ export function SaveScreen() {
   // window.confirm はインストール済みPWAの環境で動かないことがあるため、
   // 画面内の二段階確認（もう一度押すと実行）に置き換える。
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+  const fox = hasFox(game.players.length)
+  const foxHuman = foxCountsAsHuman(game.meta)
 
   return (
     <div className="screen">
@@ -23,6 +27,7 @@ export function SaveScreen() {
         <h2>勝敗判定・終了</h2>
         <p className="hint">
           人狼全滅なら村人陣営勝利。生存人狼と、それ以外の生存者の人数が同数になれば人狼陣営勝利です（狂人は人狼以外に含める）。
+          {fox && `${roleName('fox')}は第三陣営で、村人・人狼どちらの勝利条件を満たしても、${roleName('fox')}が生き残っていれば${roleName('fox')}の勝ちです。${roleName('fox')}を人間の人数に数えるかは設定タブで切り替えます（現在：${foxHuman ? '数える' : '数えない'}）。`}
         </p>
         <div className="row">
           <button disabled={game.finished} onClick={() => finishGame('village')}>
@@ -31,8 +36,13 @@ export function SaveScreen() {
           <button disabled={game.finished} onClick={() => finishGame('wolf')}>
             人狼陣営の勝利で終了
           </button>
+          {fox && (
+            <button disabled={game.finished} onClick={() => finishGame('fox')}>
+              {roleName('fox')}の勝利で終了
+            </button>
+          )}
         </div>
-        {game.finished && <p>この対戦は終了しました（{game.winner === 'village' ? '村人陣営勝利' : '人狼陣営勝利'}）。</p>}
+        {game.finished && <p>この対戦は終了しました（{game.winner ? WINNER_LABELS[game.winner] : ''}）。</p>}
       </section>
 
       <section className="card">

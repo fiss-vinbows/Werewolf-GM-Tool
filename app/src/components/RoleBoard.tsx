@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
-import { DEFAULT_ROLE_NAMES, ROLE_LAYOUT_ROWS, roleCountsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
+import { DEFAULT_ROLE_NAMES, hasFox, roleLayoutRowsFor, roleCountsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
 import { startDragAutoScroll } from './dragAutoScroll'
 
 type DropZoneKey = RoleKey | 'pool'
 
 // マウス・タッチの両方に対応する、ライブラリなしの独自ドラッグ操作。
 // pointerdown で追跡を開始し、pointerup 時点でカーソル直下のドロップ先を判定する。
-// 役職確認順（3章）：人狼→予言者→霊媒師→狩人→狂人の順で確定させ、残りを村人にする。
+// 役職確認順（3章）：人狼→妖狐（15人村のみ）→予言者→霊媒師→狩人→狂人の順で確定させ、残りを村人にする。
 // 前の役職が人数分揃うまで、次の役職エリアへは割り振れないようにする。
-const STAGE_ORDER: RoleKey[] = ['wolf', 'seer', 'medium', 'bodyguard', 'madman', 'villager']
+const STAGE_ORDER: RoleKey[] = ['wolf', 'fox', 'seer', 'medium', 'bodyguard', 'madman', 'villager']
 
 export function RoleBoard() {
   const game = useGameStore((s) => s.game)
@@ -20,7 +20,7 @@ export function RoleBoard() {
   const [ghost, setGhost] = useState<{ player: Player; x: number; y: number } | null>(null)
   const draggingRef = useRef<PlayerId | null>(null)
 
-  const assignedCount: Record<RoleKey, number> = { villager: 0, wolf: 0, madman: 0, seer: 0, medium: 0, bodyguard: 0 }
+  const assignedCount: Record<RoleKey, number> = { villager: 0, wolf: 0, madman: 0, seer: 0, medium: 0, bodyguard: 0, fox: 0 }
   for (const p of game.players) if (p.actualRole) assignedCount[p.actualRole]++
 
   // ある役職エリアが解禁されているか：それより前の段階の役職がすべて必要人数分揃っているか。
@@ -92,7 +92,7 @@ export function RoleBoard() {
   function renderDay1White() {
     const notice = game.players.find((p) => p.id === game.day1WhiteNotice)
     return (
-      <div className="day1-white" title={`人狼以外の1人として、GMから${roleName('seer')}へ口頭で伝えてください。`}>
+      <div className="day1-white" title={`人狼${hasFox(game.players.length) ? `・${roleName('fox')}` : ''}以外の1人として、GMから${roleName('seer')}へ口頭で伝えてください。`}>
         <span>初日白</span>
         {game.meta.day1WhiteNoticeMode === 'manual' ? (
           <select
@@ -102,7 +102,7 @@ export function RoleBoard() {
           >
             <option value="">（未選択）</option>
             {game.players
-              .filter((p) => p.actualRole !== 'wolf' && p.actualRole !== 'seer')
+              .filter((p) => p.actualRole !== 'wolf' && p.actualRole !== 'seer' && p.actualRole !== 'fox')
               .map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.displayName}
@@ -132,7 +132,7 @@ export function RoleBoard() {
         </div>
       </div>
 
-      {ROLE_LAYOUT_ROWS.map((row, i) => (
+      {roleLayoutRowsFor(game.players.length).map((row, i) => (
         <div className="role-grid" key={i}>
           {row.map((role) => {
             const members = game.players
