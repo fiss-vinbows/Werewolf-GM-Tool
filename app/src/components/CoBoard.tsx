@@ -19,9 +19,22 @@ type Dragging =
 
 type MenuTarget = { kind: 'co' | 'claim'; id: string; x: number; y: number; canRetract: boolean }
 
+// 実役職を伏せるときに、判定アイコンの縁・背景に使う目立たない色。
+const NEUTRAL_COLOR = '#8a8a93'
+
+type CoBoardProps = {
+  // 'role-areas'：実役職ごとの色分けした領域に並べる（ブラウザ版の昼画面）。
+  // 'seats'：席順に1行ずつ並べる（デスクトップ版の左の参加者一覧）。
+  layout?: 'role-areas' | 'seats'
+  // 判定アイコンの縁・背景を実役職の色にしない（参加者に画面を見られるとき用）。
+  hideTrueRoles?: boolean
+  // 各プレイヤーの欄の下に追加で表示する内容（デスクトップ版の実役職の札など）。
+  renderExtra?: (p: Player) => React.ReactNode
+}
+
 // 役職ラベルをプレイヤーへドラッグしてCOを記録する。
 // 元の実役職は色分けした領域で表示し、公開されているCOラベルとは別データとして扱う（4-3）。
-export function CoBoard() {
+export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderExtra }: CoBoardProps = {}) {
   const game = useGameStore((s) => s.game)
   const addCoRecord = useGameStore((s) => s.addCoRecord)
   const changeCoRecord = useGameStore((s) => s.changeCoRecord)
@@ -115,7 +128,7 @@ export function CoBoard() {
     const twoIconKind = activeCo && TWO_ICON_ROLES.includes(activeCo.claimedRole) ? (activeCo.claimedRole as 'seer' | 'medium') : null
     const oneIconKind = activeCo?.claimedRole === ONE_ICON_ROLE ? ('bodyguard' as const) : null
     // 予言者・霊媒師・狩人COした本人の「真の役職」色を背景にして、ドラッグ元の判定アイコンの信頼度を示す。
-    const ownRoleColor = ROLE_COLORS[p.actualRole ?? 'villager']
+    const ownRoleColor = hideTrueRoles ? NEUTRAL_COLOR : ROLE_COLORS[p.actualRole ?? 'villager']
     const judgments = game.resultClaims
       .filter((c) => (c.kind === 'guard' ? true : TWO_ICON_ROLES.includes(c.kind as RoleKey)) && c.targetId === p.id && !c.retracted)
       .sort((a, b) => a.eventOrder - b.eventOrder)
@@ -189,7 +202,7 @@ export function CoBoard() {
           <div className="judge-history">
             {judgments.map((j) => {
               const speaker = game.players.find((pl) => pl.id === j.speakerId)
-              const speakerColor = ROLE_COLORS[speaker?.actualRole ?? 'villager']
+              const speakerColor = hideTrueRoles ? NEUTRAL_COLOR : ROLE_COLORS[speaker?.actualRole ?? 'villager']
               const kindLabel = roleName(j.kind === 'guard' ? 'bodyguard' : (j.kind as RoleKey)) + (j.result === 'guard-success' ? '（護衛成功）' : j.result === 'guarded' ? '（護衛）' : '')
               const isBinary = j.kind !== 'guard'
               const dotClass = isBinary ? (j.result === 'wolf' ? 'judge-history-dot judge-dot-black' : 'judge-history-dot judge-dot-white') : 'judge-history-dot'
@@ -211,6 +224,7 @@ export function CoBoard() {
             })}
           </div>
         )}
+        {renderExtra?.(p)}
       </div>
     )
   }
@@ -236,7 +250,20 @@ export function CoBoard() {
         ))}
       </div>
 
-      {roleLayoutRowsFor(game.players.length).map((row, i) => (
+      {layout === 'seats' && (
+        <ol className="co-seat-list">
+          {[...game.players]
+            .sort((a, b) => a.registrationOrder - b.registrationOrder)
+            .map((p) => (
+              <li key={p.id} className="co-seat-row">
+                <span className="co-seat-no">{p.registrationOrder}</span>
+                <PlayerCard p={p} />
+              </li>
+            ))}
+        </ol>
+      )}
+
+      {layout === 'role-areas' && roleLayoutRowsFor(game.players.length).map((row, i) => (
         <div className="role-area-row" key={i}>
           {row.map((role) => {
             const members = game.players

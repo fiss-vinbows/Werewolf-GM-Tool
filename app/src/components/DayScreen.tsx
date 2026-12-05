@@ -20,7 +20,8 @@ function formatCountdown(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-export function DayScreen({ onGoToVote }: { onGoToVote?: () => void }) {
+// hideCoBoard：COボードを別の場所（デスクトップ版の左の参加者一覧）に出すときは、ここでは表示しない。
+export function DayScreen({ onGoToVote, hideCoBoard = false }: { onGoToVote?: () => void; hideCoBoard?: boolean }) {
   const game = useGameStore((s) => s.game)
   const retractCoRecord = useGameStore((s) => s.retractCoRecord)
   const retractResultClaim = useGameStore((s) => s.retractResultClaim)
@@ -93,7 +94,11 @@ export function DayScreen({ onGoToVote }: { onGoToVote?: () => void }) {
 
       <section className="card">
         <h2>役職CO</h2>
-        <CoBoard />
+        {hideCoBoard ? (
+          <p className="hint">COと結果の記録は、左の参加者一覧で行います（役職ラベル・白丸／黒丸をプレイヤーへドラッグ）。</p>
+        ) : (
+          <CoBoard />
+        )}
         <div className="table-scroll">
         <table>
           <thead>

@@ -134,6 +134,7 @@ export default function App() {
           {view === 'players' && <PlayersScreen onRegistered={() => setView('day')} />}
           {view === 'day' && (
             <DayScreen
+              hideCoBoard
               onGoToVote={() => {
                 setPhase('vote')
                 setView('vote')

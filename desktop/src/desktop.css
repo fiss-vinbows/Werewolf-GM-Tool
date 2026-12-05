@@ -184,6 +184,62 @@ body,
   opacity: 0.85;
 }
 
+/* 昼：左の一覧をCOボードとして使う（席順に1行ずつ。白丸・名前・黒丸のあとに、もらった結果と実役職を並べる）。 */
+.dt-players .co-board {
+  gap: 8px;
+}
+
+.dt-players .co-source-row {
+  gap: 4px;
+  padding: 6px;
+}
+
+.co-seat-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.co-seat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.co-seat-no {
+  min-width: 1.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.co-seat-row .player-drop-target {
+  flex: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 8px;
+  padding: 4px 8px;
+}
+
+.co-seat-row .player-seer-row {
+  width: auto;
+  justify-content: flex-start;
+}
+
+.co-seat-row .player-name-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.dt-tag-small {
+  font-size: 0.7rem;
+}
+
 /* 右の欄 */
 .dt-side {
   display: flex;

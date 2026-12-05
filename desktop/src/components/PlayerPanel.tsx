@@ -1,6 +1,7 @@
 import { useGameStore } from '@app/store/gameStore'
 import { PlayerName } from '@app/components/PlayerName'
 import { SeerMarks } from '@app/components/SeerMarks'
+import { CoBoard } from '@app/components/CoBoard'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type RoleKey } from '@app/domain/types'
 
@@ -21,6 +22,8 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
     [...game.coRecords].reverse().find((c) => c.playerId === p.id && c.status === 'active')
 
   const aliveWolves = alive.filter((p) => p.actualRole === 'wolf').length
+  // 昼（議論中）だけ、左の一覧でCO・結果を記録する。投票中のCOは投票画面で「何票目の後か」と一緒に記録する。
+  const coMode = game.phase === 'day' && !game.finished
 
   return (
     <aside className="dt-panel dt-players">
@@ -35,6 +38,20 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
         生存 {alive.length}/{players.length}
         {!hideRoles && game.phase !== 'setup' && <>　（うち{roleName('wolf')} {aliveWolves}）</>}
       </p>
+      {coMode ? (
+        // 昼は、この一覧がそのままCOボードになる（役職ラベル・白丸／黒丸をドラッグしてCO・結果を記録）。
+        <CoBoard
+          layout="seats"
+          hideTrueRoles={hideRoles}
+          renderExtra={(p) =>
+            !hideRoles && p.actualRole ? (
+              <span className="dt-tag dt-tag-small" style={{ background: ROLE_COLORS[p.actualRole] }} title="実役職">
+                {roleName(p.actualRole)}
+              </span>
+            ) : null
+          }
+        />
+      ) : (
       <ol className="dt-player-list">
         {players.map((p) => {
           const co = activeCo(p)
@@ -66,6 +83,7 @@ export function PlayerPanel({ hideRoles, onToggleHideRoles }: { hideRoles: boole
           )
         })}
       </ol>
+      )}
     </aside>
   )
 }
