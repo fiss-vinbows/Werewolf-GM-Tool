@@ -959,3 +959,83 @@ button {
   color: white;
   border-color: #6a5acd;
 }
+
+/* フリック入力式のメニュー（FlickMenu）：押した位置を中心に3×3のマスで選択肢を出す。 */
+.flick-menu {
+  position: fixed;
+  z-index: 1001;
+  display: grid;
+  gap: 4px;
+  touch-action: none;
+  user-select: none;
+}
+
+.flick-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 50%;
+  background: var(--menu-bg);
+  border: 2px solid #888;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  overflow: hidden;
+  word-break: break-all;
+  padding: 4px;
+}
+
+.flick-item {
+  border-radius: 12px;
+  background: var(--menu-bg);
+  color: var(--text);
+  border: 3px solid var(--flick-color);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 2px;
+}
+
+.flick-item:hover,
+.flick-item.flick-hover {
+  background: var(--flick-color);
+  color: white;
+}
+
+/* COメニューの配置の設定（FlickLayoutSettings）：実際のメニューと同じ3×3の並びで選ぶ。 */
+.flick-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 120px);
+  grid-auto-rows: 64px;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.flick-settings-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #888;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.card label.flick-settings-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background: var(--name-bg);
+}
+
+.flick-settings-dir {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}

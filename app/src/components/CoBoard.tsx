@@ -1,4 +1,8 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { FlickMenu, type FlickItem } from './FlickMenu'
+import type { FlickDir } from './flickDirection'
+import { useUiStore } from '../store/uiStore'
+import type { FlickCoAction } from '../domain/flickLayout'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
@@ -30,11 +34,18 @@ type CoBoardProps = {
   hideTrueRoles?: boolean
   // 各プレイヤーの欄の下に追加で表示する内容（デスクトップ版の実役職の札など）。
   renderExtra?: (p: Player) => React.ReactNode
+  // 'seats' のときの並べ方（省略時は番号順）。
+  playerOrder?: (a: Player, b: Player) => number
+  // 名前を押すとフリック入力式のメニューが出て、COする役職を選べるようにする。
+  flickCo?: boolean
 }
+
+// 撤回・誤記取消の枠の色（役職の色と区別する）。
+const FLICK_EDIT_COLOR = '#7f8c8d'
 
 // 役職ラベルをプレイヤーへドラッグしてCOを記録する。
 // 元の実役職は色分けした領域で表示し、公開されているCOラベルとは別データとして扱う（4-3）。
-export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderExtra }: CoBoardProps = {}) {
+export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderExtra, playerOrder, flickCo = false }: CoBoardProps = {}) {
   const game = useGameStore((s) => s.game)
   const addCoRecord = useGameStore((s) => s.addCoRecord)
   const changeCoRecord = useGameStore((s) => s.changeCoRecord)
@@ -47,6 +58,9 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
   const [ghost, setGhost] = useState<{ label: string; color: string; x: number; y: number } | null>(null)
   const [hoverPlayerId, setHoverPlayerId] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuTarget | null>(null)
+  const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
+  const closeFlick = useCallback(() => setFlick(null), [])
+  const flickLayout = useUiStore((s) => s.flickCoLayout)
   const draggingRef = useRef<Dragging | null>(null)
 
   function roleName(role: RoleKey) {
@@ -163,9 +177,24 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
           <span
             className={`player-name-label${activeCo ? ' co-outline' : ''}`}
             style={activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined}
-            title={activeCo ? `CO: ${roleName(activeCo.claimedRole)}（押すと撤回・誤記取り消し）` : undefined}
+            title={
+              flickCo
+                ? `${activeCo ? `CO: ${roleName(activeCo.claimedRole)}。` : ''}押してCOする役職を選ぶ（押したまま方向へずらして離しても選べます）`
+                : activeCo
+                  ? `CO: ${roleName(activeCo.claimedRole)}（押すと撤回・誤記取り消し）`
+                  : undefined
+            }
+            onPointerDown={
+              flickCo && (interactive || activeCo)
+                ? (e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setFlick({ playerId: p.id, x: e.clientX, y: e.clientY })
+                  }
+                : undefined
+            }
             onClick={
-              activeCo
+              !flickCo && activeCo
                 ? (e) => {
                     e.stopPropagation()
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -253,7 +282,7 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
       {layout === 'seats' && (
         <ol className="co-seat-list">
           {[...game.players]
-            .sort((a, b) => a.registrationOrder - b.registrationOrder)
+            .sort(playerOrder ?? ((a, b) => a.registrationOrder - b.registrationOrder))
             .map((p) => (
               <li key={p.id} className="co-seat-row">
                 <span className="co-seat-no">{p.registrationOrder}</span>
@@ -289,6 +318,27 @@ export function CoBoard({ layout = 'role-areas', hideTrueRoles = false, renderEx
           {ghost.label}
         </div>
       )}
+
+      {flick && (() => {
+        const p = game.players.find((pl) => pl.id === flick.playerId)
+        if (!p) return null
+        const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
+        const speakable = canSpeak(game, p.id)
+        const items: FlickItem[] = []
+        // 配置は設定画面で変更できる（表示設定として保存）。
+        for (const [dir, action] of Object.entries(flickLayout) as [FlickDir, FlickCoAction | null][]) {
+          if (action === null) continue
+          if (action === 'retract') {
+            if (activeCo && speakable) items.push({ dir, label: '撤回', color: FLICK_EDIT_COLOR, onSelect: () => retractCoRecord(activeCo.id) })
+          } else if (action === 'erase') {
+            if (activeCo) items.push({ dir, label: '誤記取消', color: FLICK_EDIT_COLOR, onSelect: () => eraseCoRecord(activeCo.id) })
+          } else if (speakable && activeCo?.claimedRole !== action) {
+            // 今COしている役職は選んでも何も起きないので出さない。
+            items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], onSelect: () => recordCo(p.id, action) })
+          }
+        }
+        return <FlickMenu x={flick.x} y={flick.y} centerLabel={p.displayName} items={items} onClose={closeFlick} />
+      })()}
 
       {menu && (
         <>

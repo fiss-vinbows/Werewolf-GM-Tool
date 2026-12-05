@@ -3,6 +3,7 @@ import { createInitialGameState } from '@app/domain/factory'
 import type { GameState } from '@app/domain/types'
 import { buildTimeline } from './timeline'
 import { parseGameJson } from './importGame'
+import { comparePlayers } from './playerOrder'
 
 function sampleGame(): GameState {
   const g = createInitialGameState()
@@ -49,6 +50,16 @@ describe('buildTimeline', () => {
     const co = buildTimeline(g).find((e) => e.kind === 'co')
     expect(co?.inactive).toBe(true)
     expect(co?.text).toContain('（撤回）')
+  })
+})
+
+describe('comparePlayers', () => {
+  it('役職順は人狼から村人の順、同じ役職は番号順、未確定は最後', () => {
+    const g = createInitialGameState()
+    const roles = ['villager', 'seer', 'wolf', null, 'madman', 'wolf'] as const
+    const players = g.players.slice(0, 6).map((p, i) => ({ ...p, actualRole: roles[i] }))
+    expect([...players].sort(comparePlayers('role')).map((p) => p.id)).toEqual(['p3', 'p6', 'p5', 'p2', 'p1', 'p4'])
+    expect([...players].reverse().sort(comparePlayers('seat')).map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'])
   })
 })
 

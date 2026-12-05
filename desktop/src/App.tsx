@@ -8,6 +8,7 @@ import { NightScreen } from '@app/components/NightScreen'
 import { SaveScreen } from '@app/components/SaveScreen'
 import { ConfigScreen } from '@app/components/ConfigScreen'
 import { InfoScreen } from '@app/components/InfoScreen'
+import { FlickLayoutSettings } from '@app/components/FlickLayoutSettings'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { PlayerPanel } from './components/PlayerPanel'
 import { SidePanel } from './components/SidePanel'
@@ -152,7 +153,13 @@ export default function App() {
           {view === 'night' && <NightScreen onNextDay={() => setView('day')} />}
           {view === 'save' && <SaveScreen />}
           {view === 'data' && <DataScreen />}
-          {view === 'config' && <ConfigScreen />}
+          {view === 'config' && (
+            <div className="screen">
+              {/* デスクトップ版だけの設定（昼のCOメニューの配置）を先に出し、そのあとに本体の設定を続ける。 */}
+              <FlickLayoutSettings />
+              <ConfigScreen />
+            </div>
+          )}
           {view === 'info' && <InfoScreen />}
         </main>
 

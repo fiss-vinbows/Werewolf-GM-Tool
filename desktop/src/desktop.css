@@ -109,6 +109,30 @@ body,
   cursor: pointer;
 }
 
+.dt-panel-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dt-sort {
+  display: flex;
+  gap: 2px;
+}
+
+.dt-sort button {
+  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
+.dt-sort button.active {
+  background: #6a5acd;
+  color: white;
+}
+
 .dt-summary {
   font-size: 0.85rem;
   opacity: 0.85;
