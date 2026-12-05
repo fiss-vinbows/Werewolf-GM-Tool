@@ -1,7 +1,7 @@
 {
   "name": "werewolf-gm-tool",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.1.0",
   "license": "MIT",
   "author": "fiss-vinbows",
   "type": "module",
