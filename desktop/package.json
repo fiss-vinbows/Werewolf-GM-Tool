@@ -1,0 +1,34 @@
+{
+  "name": "werewolf-gm-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "fiss-vinbows",
+  "type": "module",
+  "description": "人狼GM記録ツールのデスクトップ版（PCの広い画面向けの1画面レイアウト）",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "electron": "npm run build && electron .",
+    "electron:dev": "electron ."
+  },
+  "dependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "electron": "^44.4.5",
+    "oxlint": "^1.81.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0",
+    "vitest": "^3.2.7"
+  }
+}
