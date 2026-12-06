@@ -436,11 +436,11 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
 // ブラウザ版の投票ボード（設定「投票ボード」）。実役職の表示と並べ方は、昼のクイックCO表示と同じ設定を使う。
 function BrowserVoteBoard({ round }: { round: VoteRound }) {
   // 実役職の表示・並べ方は、昼のクイックCO表示・夜の一覧と同じ設定を使う。
-  const { showRoles, players, roleTag } = useSeatView()
+  const { showRoles, players, roleTag, showSeatNumbers } = useSeatView()
   return (
     <section className="card">
       <SeatViewControls />
-      <VoteBoard round={round} players={players} showSeatNumbers hideTrueRoles={!showRoles} renderLead={roleTag} />
+      <VoteBoard round={round} players={players} showSeatNumbers={showSeatNumbers} hideTrueRoles={!showRoles} renderLead={roleTag} />
     </section>
   )
 }

@@ -3,7 +3,7 @@ import { useGameStore } from '../store/gameStore'
 import { PlayerName } from './PlayerName'
 import { QuickCoMenu } from './QuickCoMenu'
 import { MediumResultMenu } from './MediumResultMenu'
-import { canSpeak, isGivingLastWords } from '../domain/speech'
+import { canSpeakDuringVote, isGivingLastWords } from '../domain/speech'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '../domain/types'
 import './VoteBoard.css'
@@ -173,9 +173,10 @@ export function VoteBoard({
   }
 
   // 名前の左右に出す、結果の開示の丸（予言者・霊媒師は白／黒、狩人は○／G）。COしていなければ出さない。
+  // 投票済みの人は発言できないので出さない（処刑された人の遺言中は出す）。
   function judgeDots(p: Player): { left: ReactNode; right: ReactNode } {
     const co = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
-    if (!co || !canSpeak(game, p.id)) return { left: null, right: null }
+    if (!co || !canSpeakDuringVote(game, p.id)) return { left: null, right: null }
     const own = trueColor(p)
     if (co.claimedRole === 'seer' || co.claimedRole === 'medium') {
       const kind = co.claimedRole
@@ -274,7 +275,12 @@ export function VoteBoard({
   // 名前を押したら、クイックCOのメニューを出す。話せない人（遺言中でない死亡者）でも、COがあれば誤記取消のために出す。
   const quickCoProps = (p: Player) => {
     const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
-    if (!canSpeak(game, p.id) && !activeCo) return {}
+    // 遺言で人狼・狂人をCOした処刑者がいれば、生存者のメニューに「推奨襲撃先」が出る（投票済みでも出す）。
+    const lastWords = game.players.find((x) => isGivingLastWords(game, x.id))
+    const lastWordsCo = lastWords && game.coRecords.find((c) => c.playerId === lastWords.id && c.status === 'active')
+    const suggestable = p.alive && (lastWordsCo?.claimedRole === 'wolf' || lastWordsCo?.claimedRole === 'madman')
+    // 投票済みの人は発言できない。COがあれば誤記取消のために出す。
+    if (!canSpeakDuringVote(game, p.id) && !activeCo && !suggestable) return {}
     return {
       className: 'dt-player-name dt-quickco',
       title: `${p.displayName}${activeCo ? `（CO中）` : ''}　クイックCO：押したまま、COする役職の方向へずらして離す`,

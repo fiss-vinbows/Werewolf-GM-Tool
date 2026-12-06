@@ -5,7 +5,7 @@ import type { FlickCoAction } from '../domain/flickLayout'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type PlayerId, type RoleKey } from '../domain/types'
-import { canSpeak, isGivingLastWords } from '../domain/speech'
+import { canSpeak, canSpeakDuringVote, isGivingLastWords } from '../domain/speech'
 import { undisclosedTrueResults } from '../domain/ai/coPlan'
 
 // 撤回・誤記取消の選択肢の色（役職の色と見分けるため灰色にする）。
@@ -44,11 +44,12 @@ export function QuickCoMenu({
   const p = game.players.find((pl) => pl.id === playerId)
   if (!p) return null
   const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
-  const speakable = canSpeak(game, p.id) // 死亡したプレイヤーは新たにCOしない（遺言中を除く）。
+  // 死亡したプレイヤーは新たにCOしない（遺言中を除く）。投票中は、投票済みの人も発言できないので、誤記取消だけを出す。
+  const speakable = duringVote ? canSpeakDuringVote(game, p.id) : canSpeak(game, p.id)
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
 
   function recordCo(role: RoleKey) {
-    if (!p || !canSpeak(game, p.id)) return
+    if (!p || !speakable) return
     const existing = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
     if (existing?.claimedRole === role) return
     // 投票中は「何票目の後か」、遺言中は「遺言」を添える（ブラウザ版の投票画面と同じ記録の形）。
@@ -89,6 +90,7 @@ export function QuickCoMenu({
   }
   // 遺言で人狼・狂人をCOした処刑者がいるときは、生存者のメニューの空いている方向に
   // 「推奨襲撃先」（その処刑者が仲間に勧めた襲撃先として記録）を出す。記録済みなら「推奨取消」にする。
+  // 「推奨襲撃先」は1行だとマスに入りきらず「先」がはみ出すので、「推奨／襲撃先」の2行にする。
   const lastWords = duringVote ? game.players.find((x) => isGivingLastWords(game, x.id)) : undefined
   const lastWordsCo = lastWords && game.coRecords.find((c) => c.playerId === lastWords.id && c.status === 'active')
   if (lastWords && p.alive && (lastWordsCo?.claimedRole === 'wolf' || lastWordsCo?.claimedRole === 'madman')) {
@@ -99,7 +101,7 @@ export function QuickCoMenu({
       items.push(
         existing
           ? { dir, label: '推奨取消', color: FLICK_EDIT_COLOR, onSelect: () => removeAttackSuggestion(existing.id) }
-          : { dir, label: '推奨襲撃先', color: ROLE_COLORS.wolf, onSelect: () => addAttackSuggestion(lastWords.id, p.id) },
+          : { dir, label: '推奨\n襲撃先', color: ROLE_COLORS.wolf, onSelect: () => addAttackSuggestion(lastWords.id, p.id) },
       )
     }
   }

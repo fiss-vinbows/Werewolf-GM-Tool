@@ -29,13 +29,16 @@ export function useSeatView() {
         {p.actualRole ? roleName(p.actualRole) : '－'}
       </span>
     ) : null
-  return { showRoles, sortMode, players, roleTag }
+  const showSeatNumbers = useUiStore((s) => s.seatNumbersInBrowser)
+  return { showRoles, sortMode, players, roleTag, showSeatNumbers }
 }
 
-// 「実役職を表示」のスイッチと「番号順／役職順」のボタン。
+// 「実役職を表示」「番号を表示」のスイッチと「番号順／役職順」のボタン。
 export function SeatViewControls() {
   const showRoles = useUiStore((s) => s.coShowRoles)
   const setShowRoles = useUiStore((s) => s.setCoShowRoles)
+  const showSeatNumbers = useUiStore((s) => s.seatNumbersInBrowser)
+  const setShowSeatNumbers = useUiStore((s) => s.setSeatNumbersInBrowser)
   const sortModeRaw = useUiStore((s) => s.coSortMode)
   const setSortMode = useUiStore((s) => s.setCoSortMode)
   const sortMode: PlayerSortMode = showRoles ? sortModeRaw : 'seat'
@@ -47,6 +50,13 @@ export function SeatViewControls() {
           <span className="toggle-slider" />
         </span>
         実役職を表示
+      </label>
+      <label className="toggle-with-labels" style={{ flexDirection: 'row', whiteSpace: 'nowrap' }} title="プレイヤー番号を表示する">
+        <span className="toggle-switch">
+          <input type="checkbox" checked={showSeatNumbers} onChange={(e) => setShowSeatNumbers(e.target.checked)} />
+          <span className="toggle-slider" />
+        </span>
+        番号を表示
       </label>
       <span className="co-sort" role="group" aria-label="並べ方">
         {([['seat', '番号順'], ['role', '役職順']] as const).map(([k, label]) => (

@@ -1014,6 +1014,8 @@ button {
   font-size: 0.85rem;
   font-weight: 600;
   padding: 2px;
+  /* 選択肢の文字の改行（\n）をそのまま折り返しに使う（「推奨／襲撃先」など）。 */
+  white-space: pre-line;
 }
 
 .flick-item.flick-hover {

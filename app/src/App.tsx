@@ -41,6 +41,7 @@ function App() {
   // 設定「投票ボード」：投票タブをデスクトップ版と同じ投票ボードにする（試用）。
   const voteBoard = useUiStore((s) => s.voteBoardInBrowser)
   const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
+  const dayLikeDesktop = useUiStore((s) => s.dayLikeDesktopInBrowser)
   const tabs = showVoiceLab ? [...TABS, { key: 'voice' as Tab, label: '音声（試作）' }] : TABS
 
   // その夜の死亡は、昼フェイズに戻るまで生存数から引かない（isShownAlive）。
@@ -96,7 +97,7 @@ function App() {
       <main>
         {tab === 'roster' && <RosterScreen onApplied={() => setTab('players')} />}
         {tab === 'players' && <PlayersScreen onRegistered={() => setTab('day')} />}
-        {tab === 'day' && <DayScreen onGoToVote={goToVote} claimMatrix />}
+        {tab === 'day' && <DayScreen onGoToVote={goToVote} claimMatrix seatBoard={dayLikeDesktop} sortableSections={dayLikeDesktop} />}
         {tab === 'vote' && <VoteScreen onGoToNight={goToNight} showBoard={voteBoard} />}
         {tab === 'night' && <NightScreen onNextDay={() => setTab('day')} seatList={nightLikeDesktop} resultMatrix={nightLikeDesktop} />}
         {tab === 'history' && <HistoryScreen />}

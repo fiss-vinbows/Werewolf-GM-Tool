@@ -80,3 +80,33 @@
   opacity: 0.4;
   border: 1px dashed var(--btn-border);
 }
+
+/* ブラウザ版の昼の席順COボード（クイックCO）。名前の左の実役職の札を、デスクトップ版と同じ見た目にする。 */
+.dt-seat-board .dt-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: white;
+}
+
+.dt-seat-board .dt-role-tag {
+  flex: none;
+  min-width: 3.2em;
+  text-align: center;
+  font-size: 0.72rem;
+}
+
+.dt-seat-board .dt-role-tag-empty {
+  color: inherit;
+  opacity: 0.4;
+  border: 1px dashed var(--btn-border);
+}
+
+/* 昼をデスクトップ版に合わせるとき：デスクトップ版の左の参加者欄と同じく、行の間隔と余白を詰める。 */
+.dt-seat-board-compact .co-board {
+  gap: 8px;
+}
+
+.dt-seat-board-compact .co-source-row {
+  gap: 4px;
+  padding: 6px;
+}

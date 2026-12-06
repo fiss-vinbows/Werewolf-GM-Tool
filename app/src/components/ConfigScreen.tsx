@@ -33,6 +33,8 @@ export function ConfigScreen({ hideFlickLayout = false }: { hideFlickLayout?: bo
   const setVoteBoardInBrowser = useUiStore((s) => s.setVoteBoardInBrowser)
   const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
   const setNightLikeDesktop = useUiStore((s) => s.setNightLikeDesktopInBrowser)
+  const dayLikeDesktop = useUiStore((s) => s.dayLikeDesktopInBrowser)
+  const setDayLikeDesktop = useUiStore((s) => s.setDayLikeDesktopInBrowser)
   const setQuickCoInBrowser = useUiStore((s) => s.setQuickCoInBrowser)
   // window.confirm はインストール済みPWAの環境で動かないことがあるため、
   // 画面内の二段階確認（もう一度押すと実行）に置き換える。
@@ -145,6 +147,16 @@ export function ConfigScreen({ hideFlickLayout = false }: { hideFlickLayout?: bo
           </span>
         </label>
         <label className="row" style={{ alignItems: 'center' }}>
+          <span>昼の画面をデスクトップ版に合わせる（試用：席順のCOボードとクイックCO、役職CO・結果の履歴・備考の欄をドラッグで並べ替え）</span>
+          <span className="toggle-with-labels">
+            従来
+            <span className="toggle-switch">
+              <input type="checkbox" checked={dayLikeDesktop} onChange={(e) => setDayLikeDesktop(e.target.checked)} />
+              <span className="toggle-slider" />
+            </span>
+            デスクトップ版
+          </span>
+        </label>        <label className="row" style={{ alignItems: 'center' }}>
           <span>投票タブをデスクトップ版の投票ボードにする（試用：「投票」を右の名簿の投票先へドラッグ。遺言もボードで記録）</span>
           <span className="toggle-with-labels">
             従来

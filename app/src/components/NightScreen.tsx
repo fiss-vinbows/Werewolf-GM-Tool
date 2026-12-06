@@ -411,12 +411,12 @@ export function NightScreen({
 // ブラウザ版の夜の参加者一覧（設定「夜の画面をデスクトップ版に合わせる」）。デスクトップ版の左の参加者欄と同じ見た目。
 // 実役職の表示と並べ方は、昼のクイックCO表示・投票ボードと同じ設定を使う。
 function NightSeatList() {
-  const { players, roleTag } = useSeatView()
+  const { players, roleTag, showSeatNumbers } = useSeatView()
   return (
     <section className="card">
       <h2>参加者</h2>
       <SeatViewControls />
-      <SeatPlayerList players={players} showSeatNumbers renderLead={roleTag} />
+      <SeatPlayerList players={players} showSeatNumbers={showSeatNumbers} renderLead={roleTag} />
     </section>
   )
 }

@@ -36,6 +36,12 @@ type UiStore = {
   // ブラウザ版の夜の画面を、デスクトップ版と同じ見た目（1人1行の参加者一覧・結果の表）にする（試用）。
   nightLikeDesktopInBrowser: boolean
   setNightLikeDesktopInBrowser: (on: boolean) => void
+  // ブラウザ版の昼の画面を、デスクトップ版と同じ見た目（席順のCOボード・欄の並べ替え）にする（試用）。
+  dayLikeDesktopInBrowser: boolean
+  setDayLikeDesktopInBrowser: (on: boolean) => void
+  // ブラウザ版の席順の一覧（昼・投票ボード・夜）にプレイヤー番号を出すか。
+  seatNumbersInBrowser: boolean
+  setSeatNumbersInBrowser: (on: boolean) => void
   // クイックCO表示（席順の一覧）での、実役職の表示と並べ方。
   coShowRoles: boolean
   setCoShowRoles: (on: boolean) => void
@@ -61,6 +67,10 @@ export const useUiStore = create<UiStore>()(
       setVoteBoardInBrowser: (voteBoardInBrowser) => set({ voteBoardInBrowser }),
       nightLikeDesktopInBrowser: false,
       setNightLikeDesktopInBrowser: (nightLikeDesktopInBrowser) => set({ nightLikeDesktopInBrowser }),
+      dayLikeDesktopInBrowser: false,
+      setDayLikeDesktopInBrowser: (dayLikeDesktopInBrowser) => set({ dayLikeDesktopInBrowser }),
+      seatNumbersInBrowser: true,
+      setSeatNumbersInBrowser: (seatNumbersInBrowser) => set({ seatNumbersInBrowser }),
       coShowRoles: true,
       setCoShowRoles: (coShowRoles) => set({ coShowRoles }),
       coSortMode: 'seat',
