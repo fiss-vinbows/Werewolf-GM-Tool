@@ -6,6 +6,7 @@ import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type PlayerId, type RoleKey } from '../domain/types'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
+import { undisclosedTrueSeerResults } from '../domain/ai/coPlan'
 
 // 撤回・誤記取消の選択肢の色（役職の色と見分けるため灰色にする）。
 const FLICK_EDIT_COLOR = '#7f8c8d'
@@ -31,6 +32,7 @@ export function QuickCoMenu({
   const changeCoRecord = useGameStore((s) => s.changeCoRecord)
   const retractCoRecord = useGameStore((s) => s.retractCoRecord)
   const eraseCoRecord = useGameStore((s) => s.eraseCoRecord)
+  const discloseTrueSeerResults = useGameStore((s) => s.discloseTrueSeerResults)
   // 配置は設定画面で変更できる（表示設定として保存）。
   const flickLayout = useUiStore((s) => s.flickCoLayout)
 
@@ -60,6 +62,18 @@ export function QuickCoMenu({
       if (activeCo && speakable) items.push({ dir, label: '撤回', color: FLICK_EDIT_COLOR, onSelect: () => retractCoRecord(activeCo.id) })
     } else if (action === 'erase') {
       if (activeCo) items.push({ dir, label: '誤記取消', color: FLICK_EDIT_COLOR, onSelect: () => eraseCoRecord(activeCo.id) })
+    } else if (action === 'seer' && speakable && activeCo?.claimedRole === 'seer') {
+      // 真の予言者だけ：予言者CO中は、この方向（今COしている役職なので本来は空く）を
+      // 「まだ公表していない正しい結果をまとめて開示」に使う。騙りの予言者には出さない。
+      const pending = undisclosedTrueSeerResults(game, p.id)
+      if (pending.length > 0) {
+        items.push({
+          dir,
+          label: `結果開示（${pending.length}）`,
+          color: ROLE_COLORS.seer,
+          onSelect: () => discloseTrueSeerResults(p.id),
+        })
+      }
     } else if (speakable && activeCo?.claimedRole !== action) {
       // 今COしている役職は選んでも何も起きないので出さない。
       // 人狼・狂人のCOは特定の状況でしか使わないので小さく出す（押し間違いを減らす）。

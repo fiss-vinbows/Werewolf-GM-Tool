@@ -424,6 +424,16 @@ body.dt-resizing {
   background: rgba(224, 192, 64, 0.15);
 }
 
+/* 処刑された人の遺言中は、右の名前を遺言のCOに使うので目立たせる。 */
+.dt-lastwords-tag {
+  font-size: 0.7rem;
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 1px solid #e0c040;
+  color: #e0c040;
+  white-space: nowrap;
+}
+
 /* ドラッグしている本人の行は、投票先にできないので斜線で示す。 */
 .dt-vote-target.dt-vote-self {
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(128, 128, 128, 0.18) 6px 12px);

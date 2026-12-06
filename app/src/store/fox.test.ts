@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { computeWinner, useGameStore } from './gameStore'
 import { createInitialGameState } from '../domain/factory'
 import { roleCountsFor, roleLayoutRowsFor, type Player, type RoleKey } from '../domain/types'
-import { pendingAiResultNotices } from '../domain/ai/coPlan'
+import { pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
 import { validateRoleAssignment } from '../domain/roleValidation'
 
 // 15人村（妖狐）：p1〜p3 人狼、p4 予言者、p5 霊媒師、p6 狩人、p7 狂人、p8 妖狐、p9〜p15 村人
@@ -290,6 +290,37 @@ describe('AI予言者CO時の結果開示', () => {
     st().addCoRecord({ playerId: 'p7', claimedRole: 'medium', day: 3, discloseResults: true }) // 狂人の騙り
     const fake = st().game.resultClaims.filter((c) => c.speakerId === 'p7')
     expect(fake.map((c) => c.targetId)).toEqual(['p9', 'p1'])
+  })
+})
+
+describe('真の予言者のクイックCO「結果開示」', () => {
+  it('予言者CO中の真の予言者だけ、まだ公表していない正しい結果をまとめて記録する', () => {
+    setupFox15()
+    const g = st().game
+    g.day = 3
+    g.day1WhiteNotice = 'p9'
+    g.nightRecords = [
+      { day: 1, seer: { targetId: 'p10', result: 'not-wolf' } },
+      { day: 2, seer: { targetId: 'p1', result: 'wolf' } },
+    ] as never
+    useGameStore.setState({ game: g })
+    // CO前は何も出さない
+    expect(undisclosedTrueSeerResults(st().game, 'p4')).toEqual([])
+    st().addCoRecord({ playerId: 'p4', claimedRole: 'seer', day: 3 })
+    // 初日白はドラッグで公表済み → 残り2件
+    st().addJudgmentByDrag('p4', 'p9', 'not-wolf', 'seer')
+    expect(undisclosedTrueSeerResults(st().game, 'p4').map((r) => r.targetId)).toEqual(['p10', 'p1'])
+    st().discloseTrueSeerResults('p4')
+    const claims = st().game.resultClaims.filter((c) => c.speakerId === 'p4')
+    expect(claims.map((c) => [c.targetId, c.result, c.targetDay])).toEqual([
+      ['p9', 'not-wolf', 1],
+      ['p10', 'not-wolf', 2],
+      ['p1', 'wolf', 3],
+    ])
+    expect(undisclosedTrueSeerResults(st().game, 'p4')).toEqual([])
+    // 騙りの予言者（人狼p1）には出さない
+    st().addCoRecord({ playerId: 'p1', claimedRole: 'seer', day: 3 })
+    expect(undisclosedTrueSeerResults(st().game, 'p1')).toEqual([])
   })
 })
 

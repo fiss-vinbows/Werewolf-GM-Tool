@@ -3,7 +3,7 @@ import { useGameStore } from '@app/store/gameStore'
 import { PlayerName } from '@app/components/PlayerName'
 import { QuickCoMenu } from '@app/components/QuickCoMenu'
 import { MediumResultMenu } from '@app/components/MediumResultMenu'
-import { canSpeak } from '@app/domain/speech'
+import { canSpeak, isGivingLastWords } from '@app/domain/speech'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '@app/domain/types'
 
@@ -297,17 +297,21 @@ export function VoteBoard({
           const dragging = drag?.voterId === p.id
           const dots = judgeDots(p)
           const judgeOk = judge ? canJudge(judge.kind, judge.speakerId, p.id) : false
+          // 処刑された人の遺言中は、右の投票先の名前を薄暗くせずに残し、遺言のCO（クイックCO）に使う。
+          const lastWords = isGivingLastWords(game, p.id)
+          const targetDim = !target && !lastWords
           return (
             <li
               key={p.id}
               // 結果の開示の丸は、この行（左右どちらの名簿でも）に置く。
               data-judgedrop={p.id}
-              className={`dt-vote-row${p.alive ? '' : ' dt-player-dead'}${hoverJudge === p.id ? ' dt-judge-hover' : ''}${
-                judge && !judgeOk ? ' dt-judge-off' : ''
-              }`}
+              className={`dt-vote-row${hoverJudge === p.id ? ' dt-judge-hover' : ''}${judge && !judgeOk ? ' dt-judge-off' : ''}`}
             >
-              {/* 左：投票する人 */}
-              <div className={`dt-vote-voter${voter ? '' : ' dt-vote-off'}`} {...(p.alive ? { [zoneAttr]: p.id } : {})}>
+              {/* 左：投票する人（死亡者は左側だけ薄暗くする） */}
+              <div
+                className={`dt-vote-voter${voter ? '' : ' dt-vote-off'}${p.alive ? '' : ' dt-player-dead'}`}
+                {...(p.alive ? { [zoneAttr]: p.id } : {})}
+              >
                 {showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
                 {renderLead?.(p)}
                 {/* 丸と名前はひとまとまりにして、入りきらないときはまとめて2行目へ折り返す。 */}
@@ -338,7 +342,7 @@ export function VoteBoard({
               </div>
               {/* 右：投票先（同じ名簿） */}
               <div
-                className={`dt-vote-target${target ? '' : ' dt-vote-off'}${hoverTarget === p.id ? ' drop-hover' : ''}${
+                className={`dt-vote-target${targetDim ? ' dt-vote-off' : ''}${hoverTarget === p.id ? ' drop-hover' : ''}${
                   dragging ? ' dt-vote-self' : ''
                 }`}
                 {...(target ? { 'data-votetarget': p.id, [zoneAttr]: p.id } : {})}
@@ -349,6 +353,11 @@ export function VoteBoard({
                   <span className="dt-player-name" {...quickCoProps(p)}>
                     <PlayerName player={p} />
                   </span>
+                  {lastWords && (
+                    <span className="dt-lastwords-tag" title="遺言中：名前を押したままにすると、遺言のCOを記録できます">
+                      遺言
+                    </span>
+                  )}
                   {coLabel(p)}
                   {receivedJudgments(p)}
                   {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}

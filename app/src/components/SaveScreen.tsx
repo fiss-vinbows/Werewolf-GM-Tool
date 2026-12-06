@@ -57,7 +57,10 @@ export function SaveScreen() {
 
       <section className="card">
         <h2>新しい対戦を開始</h2>
-        <p className="hint">過去の戦績は上書きされません。書き出しがまだの場合は、先に保存してください。設定タブの内容（表示方法・役職名・ルールメモ・タイマーなど）は引き継がれます。</p>
+        <p className="hint">
+          過去の戦績は上書きされません。書き出しがまだの場合は、先に保存してください。設定タブの内容（表示方法・役職名・ルールメモ・タイマーなど）は引き継がれます。
+          「プレイヤーはそのまま」を選ぶと、参加人数・席順・名前・AIかどうかを残して、役職と進行の記録だけを初期化します。
+        </p>
         {!confirmingReset ? (
           <button onClick={() => setConfirmingReset(true)}>新規ゲーム開始</button>
         ) : (
@@ -65,11 +68,19 @@ export function SaveScreen() {
             <span className="hint error">本当に開始しますか？（書き出していない記録は失われます）</span>
             <button
               onClick={() => {
+                resetGame({ keepPlayers: true })
+                setConfirmingReset(false)
+              }}
+            >
+              プレイヤーはそのままで開始
+            </button>
+            <button
+              onClick={() => {
                 resetGame()
                 setConfirmingReset(false)
               }}
             >
-              はい、新規ゲームを開始する
+              プレイヤーも初期化して開始
             </button>
             <button onClick={() => setConfirmingReset(false)}>キャンセル</button>
           </div>

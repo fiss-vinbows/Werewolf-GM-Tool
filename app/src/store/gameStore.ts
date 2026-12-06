@@ -4,7 +4,7 @@ import { createInitialGameState, createInitialPlayers, newEventId } from '../dom
 import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
-import { claimResultsFor, pendingAiResultNotices } from '../domain/ai/coPlan'
+import { claimResultsFor, pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
 import { AI_VOTE_POLICY_VERSION, autonomousVoteSlots, centralVoteOrder, decideVote, decideVoteTiming } from '../domain/ai/vote'
@@ -152,7 +152,8 @@ type GameStore = {
   undo: () => void
   // 夜の行動を、GMが入力した手順単位で1つ戻す（自動で記録される霊媒・スキップは飛ばして、その前の入力まで戻す）。
   undoNightStep: () => void
-  resetGame: () => void
+  // keepPlayers：参加人数・表示名・AIかどうかを次の試合に引き継ぐ。
+  resetGame: (options?: { keepPlayers?: boolean }) => void
 
   updateMeta: (patch: Partial<GameState['meta']>) => void
   setRoleName: (role: RoleKey, name: string) => void
@@ -198,6 +199,8 @@ type GameStore = {
   retractCoRecord: (coId: string) => void
   // CO済みAIの新しい結果（前日の夜・処刑の分）をまとめて公表結果として記録する。
   discloseAiResults: (playerId: PlayerId) => void
+  // 予言者COしている真の予言者の、まだ公表していない正しい結果をまとめて公表結果として記録する（クイックCOの「結果開示」）。
+  discloseTrueSeerResults: (playerId: PlayerId) => void
   // 誤記取り消し：GMの入力ミスとして記録自体を消す（本当に起きたCO撤回とは区別する、4-7）。
   eraseCoRecord: (coId: string) => void
   changeCoRecord: (input: {
@@ -317,7 +320,20 @@ export const useGameStore = create<GameStore>()(
           return { game: { ...g, history } }
         }),
 
-      resetGame: () => set((s) => ({ game: createStateKeepingSettings(s.game) })),
+      resetGame: (options) =>
+        set((s) => {
+          const fresh = createStateKeepingSettings(s.game)
+          if (options?.keepPlayers) {
+            // 参加人数・席順・表示名・AIかどうかを残す（役職・生死などの記録は初期化）。
+            const count = s.game.meta.playerCount
+            fresh.meta.playerCount = count
+            fresh.players = createInitialPlayers(count).map((p, i) => {
+              const prev = s.game.players[i]
+              return prev ? { ...p, displayName: prev.displayName, isAi: prev.isAi } : p
+            })
+          }
+          return { game: fresh }
+        }),
 
       updateMeta: (patch) =>
         set((s) => ({
@@ -582,6 +598,39 @@ export const useGameStore = create<GameStore>()(
             })
             g.eventCounter += 1
           })
+          return { game: g }
+        })
+      },
+
+      discloseTrueSeerResults: (playerId) => {
+        const g0 = get().game
+        if (!canSpeak(g0, playerId)) return
+        const results = undisclosedTrueSeerResults(g0, playerId)
+        if (results.length === 0) return
+        get().pushHistory('予言者の正しい結果の開示')
+        set((s) => {
+          const g = cloneState(s.game)
+          const co = g.coRecords.find((c) => c.playerId === playerId && c.status === 'active' && c.claimedRole === 'seer')
+          if (!co) return { game: s.game }
+          // 対象日は、ドラッグでの色付けと同じく公表した順番で数える。
+          let order = g.resultClaims.filter((c) => c.speakerId === playerId && c.kind === 'seer').length
+          for (const r of results) {
+            order += 1
+            g.resultClaims.push({
+              id: newEventId('claim'),
+              eventOrder: nextEventOrder(g),
+              coId: co.id,
+              kind: 'seer',
+              speakerId: playerId,
+              targetId: r.targetId,
+              targetDay: order,
+              announcedDay: g.day,
+              result: r.result,
+              recordedAt: new Date().toISOString(),
+              retracted: false,
+            })
+            g.eventCounter += 1
+          }
           return { game: g }
         })
       },
