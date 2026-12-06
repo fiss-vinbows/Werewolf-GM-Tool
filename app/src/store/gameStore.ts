@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createInitialGameState, createInitialPlayers, newEventId } from '../domain/factory'
+import { dayTimerUntouched, plannedDayTimer } from '../domain/dayTimerPlan'
 import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
@@ -53,9 +54,12 @@ function createStateKeepingSettings(prev: GameState): GameState {
     resultLabelStyle: m.resultLabelStyle,
     day1WhiteNoticeMode: m.day1WhiteNoticeMode,
     foxCountsAsHuman: m.foxCountsAsHuman,
+    dayTimerPlan: m.dayTimerPlan,
+    runoffShortensNextDay: m.runoffShortensNextDay,
   }
-  const durationMs = prev.dayTimer.durationMs
-  fresh.dayTimer = { ...fresh.dayTimer, durationMs, remainingMs: durationMs }
+  // 短縮をかける前の時間を引き継ぐ（新しい試合の1日目には決選投票の短縮はかからない）。
+  const durationMs = prev.dayTimer.baseMs ?? prev.dayTimer.durationMs
+  fresh.dayTimer = { ...fresh.dayTimer, durationMs, remainingMs: durationMs, baseMs: durationMs }
   return fresh
 }
 
@@ -277,6 +281,10 @@ type GameStore = {
   resetDayTimer: () => void
   // 残り時間（分）を設定し、タイマーを停止してその時間にリセットする。
   setDayTimerMinutes: (minutes: number) => void
+  // 日数ごとの議論タイマーの持ち時間（分、1日目から順）。null・空なら使わない。
+  setDayTimerPlan: (plan: number[] | null) => void
+  // 決選投票があった日の翌日は、持ち時間を1分減らすか。
+  setRunoffShortensNextDay: (on: boolean) => void
 }
 
 export const useGameStore = create<GameStore>()(
@@ -501,6 +509,8 @@ export const useGameStore = create<GameStore>()(
             players: projectedPlayers,
             day: 1,
             phase: 'day',
+            // 日数ごとの持ち時間を設定していれば、1日目の時間にする。
+            dayTimer: plannedDayTimer(s.game, 1),
           },
         }))
         return true
@@ -522,7 +532,8 @@ export const useGameStore = create<GameStore>()(
               phase: 'day',
               voteEventCounter: 0,
               discussionEnded: false,
-              dayTimer: { ...s.game.dayTimer, running: false, startedAt: null, remainingMs: s.game.dayTimer.durationMs },
+              // 日数ごとの持ち時間・決選投票の翌日の短縮をかけた時間にする（設定がなければ前の日の時間を引き継ぐ）。
+              dayTimer: plannedDayTimer(s.game, s.game.day + 1),
               pauseIntervals: openPauseIfNeeded(s.game.pauseIntervals, now),
             },
           }
@@ -1188,10 +1199,27 @@ export const useGameStore = create<GameStore>()(
         set((s) => ({
           game: {
             ...s.game,
-            dayTimer: { running: false, startedAt: null, durationMs: ms, remainingMs: ms },
+            // 手で決めた時間は、翌日へ引き継ぐ元の時間にもする。
+            dayTimer: { running: false, startedAt: null, durationMs: ms, remainingMs: ms, baseMs: ms },
             pauseIntervals: openPauseIfNeeded(s.game.pauseIntervals, new Date().toISOString()),
           },
         }))
+      },
+
+      setDayTimerPlan: (plan) => {
+        set((s) => {
+          const meta = { ...s.game.meta, dayTimerPlan: plan && plan.length > 0 ? plan.map((m) => Math.max(0, Math.round(m))) : undefined }
+          const game = { ...s.game, meta }
+          // 今日の議論タイマーをまだ動かしていなければ、今日の時間にもすぐ反映する。
+          return { game: dayTimerUntouched(s.game) ? { ...game, dayTimer: plannedDayTimer(game, game.day) } : game }
+        })
+      },
+
+      setRunoffShortensNextDay: (on) => {
+        set((s) => {
+          const game = { ...s.game, meta: { ...s.game.meta, runoffShortensNextDay: on } }
+          return { game: dayTimerUntouched(s.game) ? { ...game, dayTimer: plannedDayTimer(game, game.day) } : game }
+        })
       },
     }),
     {

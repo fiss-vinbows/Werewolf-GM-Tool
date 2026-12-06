@@ -5,6 +5,7 @@ import { FlickLayoutSettings } from './FlickLayoutSettings'
 import { useUiStore, type ThemeMode } from '../store/uiStore'
 import { NumberInput, TimerMinutesField, WheelField } from './WheelField'
 import { HelpNote } from './HelpNote'
+import { DayTimerPlanSettings } from './DayTimerPlanSettings'
 import { numberOptions } from './wheelOptions'
 
 // AI中央投票順の選択肢（未設定＋1〜14番目）。
@@ -118,6 +119,7 @@ export function ConfigScreen({ hideFlickLayout = false }: { hideFlickLayout?: bo
           <TimerMinutesField minutes={Math.round(game.dayTimer.durationMs / 60000)} onCommit={setDayTimerMinutes} />
         </label>
         <HelpNote id="config-timer" label="説明">昼フェイズ画面でも同じ設定を変更できます。タッチパネルで操作しているときは、数字をタップすると選択画面が開き、上下にスライドして選べます（数字の設定はすべて同じ操作です）。</HelpNote>
+        <DayTimerPlanSettings />
         <label className="row" style={{ alignItems: 'center' }}>
           <span>人狼／人間の表示方法（人狼・人間 ⇔ 黒・白）</span>
           <span className="toggle-with-labels">

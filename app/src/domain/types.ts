@@ -286,6 +286,10 @@ export type GameMeta = {
   // 初日白（予言者への通知対象）の決め方。'auto'なら条件が揃った時点でシステムが自動抽選し、
   // 'manual'ならGMが手動で対象を選ぶ（自動抽選は行わない）。
   day1WhiteNoticeMode: Day1WhiteNoticeMode
+  // 日数ごとの議論タイマーの持ち時間（分、1日目から順）。最後の日より後は最後の日と同じ。古い保存データ・未設定は使わない。
+  dayTimerPlan?: number[]
+  // 決選投票があった日の翌日は、議論タイマーの持ち時間を1分減らす。古い保存データにはない（未設定は減らさない）。
+  runoffShortensNextDay?: boolean
 }
 
 export type Day1WhiteNoticeMode = 'auto' | 'manual'
@@ -298,6 +302,8 @@ export type DayTimer = {
   startedAt: string | null // 稼働中の開始時刻（ISO）。停止中はnull。
   durationMs: number // リセット時に戻る設定時間。
   remainingMs: number // 停止中の残り時間。稼働中はstartedAtからの経過分を差し引いて計算する。
+  // 決選投票の翌日の短縮をかける前の時間（翌日へ引き継ぐ元の時間。短縮が日ごとに積み重ならないようにする）。古い保存データにはない。
+  baseMs?: number
 }
 
 // 議論タイマーを一時停止していた期間。CO・公表結果の「経過時間」表示から差し引くために使う

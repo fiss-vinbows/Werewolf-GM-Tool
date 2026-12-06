@@ -11,6 +11,7 @@ import { SortableSections } from './SortableSections'
 import { DEFAULT_DAY_SECTION_ORDER, useUiStore, type DaySectionKey } from '../store/uiStore'
 import { TimerMinutesField } from './WheelField'
 import { SeatViewControls, useSeatView } from './SeatPlayerList'
+import { dayTimerFor, RUNOFF_NEXT_DAY_CUT_MINUTES } from '../domain/dayTimerPlan'
 
 const CO_STATUS_LABELS: Record<CoStatus, string> = {
   active: 'CO中',
@@ -72,6 +73,16 @@ export function DayScreen({
     0,
     game.dayTimer.remainingMs - (game.dayTimer.running && game.dayTimer.startedAt ? Date.now() - new Date(game.dayTimer.startedAt).getTime() : 0),
   )
+
+  // 今日の持ち時間の決まり方（日数ごとの設定・決選投票の翌日の短縮）を、タイマーの下に添える。
+  const plan = dayTimerFor(game, game.day, game.dayTimer.baseMs ?? game.dayTimer.durationMs)
+  // 今日の時間を手で変えたときは出さない。
+  const timerNote = (plan.ms === game.dayTimer.durationMs ? [
+    plan.plannedMinutes != null ? `${game.day}日目の持ち時間は${plan.plannedMinutes}分（設定画面で日数ごとに設定）` : null,
+    plan.runoffCut ? `前日に決選投票があったため${RUNOFF_NEXT_DAY_CUT_MINUTES}分短縮` : null,
+  ] : [])
+    .filter(Boolean)
+    .join('・')
 
   // タイマーが0になったら、うっかり投票へ進めないよう議論終了フラグを自動で立てる。
   useEffect(() => {
@@ -225,6 +236,7 @@ export function DayScreen({
           </label>
           {!game.discussionEnded && <button onClick={() => endDiscussion()}>議論を切り上げる</button>}
         </div>
+        {timerNote && <p className="hint">{timerNote}</p>}
         </div>
         <label className="day-progress-memo">
           <span>備考</span>

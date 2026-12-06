@@ -1302,3 +1302,24 @@ body.sorting-sections * {
   font-weight: normal;
   resize: vertical;
 }
+
+/* 設定画面：日数ごとの議論タイマーの持ち時間。 */
+.day-timer-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 4px 0 8px;
+}
+
+.day-timer-plan-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.day-timer-plan-buttons {
+  display: flex;
+  gap: 6px;
+}
