@@ -8,7 +8,6 @@ import { NightScreen } from '@app/components/NightScreen'
 import { SaveScreen } from '@app/components/SaveScreen'
 import { ConfigScreen } from '@app/components/ConfigScreen'
 import { InfoScreen } from '@app/components/InfoScreen'
-import { FlickLayoutSettings } from '@app/components/FlickLayoutSettings'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { isShownAlive } from '@app/domain/visibility'
 import { PlayerPanel } from './components/PlayerPanel'
@@ -164,13 +163,9 @@ export default function App() {
           {view === 'night' && <NightScreen hideRoleRoster resultMatrix onNextDay={() => setView('day')} />}
           {view === 'save' && <SaveScreen />}
           {view === 'data' && <DataScreen />}
-          {view === 'config' && (
-            <div className="screen">
-              {/* デスクトップ版だけの設定（昼のCOメニューの配置）を先に出し、そのあとに本体の設定を続ける。 */}
-              <FlickLayoutSettings />
-              <ConfigScreen hideFlickLayout />
-            </div>
-          )}
+          {/* 設定はブラウザ版と同じ画面（クイックCOの配置を含む）。ブラウザ版の画面の形の切り替えだけ出さない。 */}
+          {view === 'config' && <ConfigScreen hideBrowserLayout />}
+
           {view === 'info' && <InfoScreen />}
         </main>
 
