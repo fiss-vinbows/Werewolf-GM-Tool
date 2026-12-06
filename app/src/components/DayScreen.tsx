@@ -53,9 +53,7 @@ export function DayScreen({
   const updateMeta = useGameStore((s) => s.updateMeta)
   const sectionOrder = useUiStore((s) => s.daySectionOrder)
   const setSectionOrder = useUiStore((s) => s.setDaySectionOrder)
-  const quickCo = useUiStore((s) => s.quickCoInBrowser)
-  // 席順のCOボード（クイックCO）にするか。昼をデスクトップ版に合わせるときは、クイックCOの設定に関係なく席順にする。
-  const seatView = quickCo || seatBoard
+  // COボードは、デスクトップ版と同じく席順の一覧でクイックCO（名前を押したままずらして離す）を使う。
   // 実役職の表示・番号の表示・並べ方は、投票ボード・夜の一覧と同じ設定を使う。
   const seat = useSeatView()
 
@@ -92,22 +90,18 @@ export function DayScreen({
             <p className="hint">COと結果の記録は、左の参加者一覧で行います（役職ラベル・白丸／黒丸をプレイヤーへドラッグ）。</p>
           ) : (
             <>
-              {seatView && <SeatViewControls />}
+              <SeatViewControls />
               {/* dt-seat-board：デスクトップ版の左の参加者欄と同じ札の見た目。昼をデスクトップ版に合わせるときは行の間隔も詰める。 */}
-              <div className={seatView ? `dt-seat-board${seatBoard ? ' dt-seat-board-compact' : ''}` : undefined}>
+              <div className={`dt-seat-board${seatBoard ? ' dt-seat-board-compact' : ''}`}>
                 <CoBoard
-                  {...(seatView
-                    ? {
-                        layout: 'seats' as const,
-                        flickCo: true,
-                        showCoLabel: true,
-                        quickMedium: true,
-                        playerOrder: comparePlayers(seat.sortMode),
-                        hideTrueRoles: !seat.showRoles,
-                        showSeatNumbers: seat.showSeatNumbers,
-                        renderLead: seat.roleTag,
-                      }
-                    : {})}
+                  layout="seats"
+                  flickCo
+                  showCoLabel
+                  quickMedium
+                  playerOrder={comparePlayers(seat.sortMode)}
+                  hideTrueRoles={!seat.showRoles}
+                  showSeatNumbers={seat.showSeatNumbers}
+                  renderLead={seat.roleTag}
                 />
               </div>
             </>
@@ -147,21 +141,6 @@ export function DayScreen({
           </table>
           </div>
           )}
-        </section>
-      ),
-    },
-    memo: {
-      title: '備考',
-      node: (
-        <section className="card">
-          <h2>備考</h2>
-          <textarea
-            value={game.meta.memo}
-            onChange={(e) => updateMeta({ memo: e.target.value })}
-            placeholder="自由に記入してください"
-            rows={4}
-            style={{ width: '100%', boxSizing: 'border-box' }}
-          />
         </section>
       ),
     },
@@ -212,7 +191,9 @@ export function DayScreen({
 
   return (
     <div className="screen">
-      <section className="card">
+      {/* 日数・進行（議論タイマー）と備考を1つの欄にまとめる。幅があれば左右に並べ、狭ければ備考を下に回す。 */}
+      <section className="card day-progress-card">
+        <div className="day-progress-main">
         <h2>日数・進行</h2>
         {game.day === 1 && game.day1WhiteNotice && (
           <p>
@@ -244,6 +225,16 @@ export function DayScreen({
           </label>
           {!game.discussionEnded && <button onClick={() => endDiscussion()}>議論を切り上げる</button>}
         </div>
+        </div>
+        <label className="day-progress-memo">
+          <span>備考</span>
+          <textarea
+            value={game.meta.memo}
+            onChange={(e) => updateMeta({ memo: e.target.value })}
+            placeholder="自由に記入してください"
+            rows={4}
+          />
+        </label>
       </section>
 
       <AiCoNotice context="day" />

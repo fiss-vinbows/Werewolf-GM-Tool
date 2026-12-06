@@ -4,8 +4,8 @@ import type { PlayerSortMode } from '../domain/playerOrder'
 import { DEFAULT_FLICK_CO_LAYOUT, normalizeFlickLayout, type FlickCoLayout } from '../domain/flickLayout'
 
 // 昼の画面で並べ替えられる欄（デスクトップ版）。
-export type DaySectionKey = 'co' | 'claims' | 'memo'
-export const DEFAULT_DAY_SECTION_ORDER: DaySectionKey[] = ['co', 'claims', 'memo']
+export type DaySectionKey = 'co' | 'claims'
+export const DEFAULT_DAY_SECTION_ORDER: DaySectionKey[] = ['co', 'claims']
 
 // 保存された並び順を確かめる。知らない欄は捨て、足りない欄は初期の並びの順で後ろに足す。
 export function normalizeDaySectionOrder(order: unknown): DaySectionKey[] {
@@ -27,9 +27,6 @@ type UiStore = {
   // クイックCOシステム（フリック入力式のCOメニュー）の配置（デスクトップ版の昼で使う）。
   flickCoLayout: FlickCoLayout
   setFlickCoLayout: (layout: FlickCoLayout) => void
-  // ブラウザ版の昼画面で、デスクトップ版と同じクイックCO（名前を押したままフリック）を使うか。
-  quickCoInBrowser: boolean
-  setQuickCoInBrowser: (on: boolean) => void
   // ブラウザ版の投票タブで、デスクトップ版と同じ投票ボード（名簿を左右に並べ、「投票」を投票先へドラッグ）を使うか。
   voteBoardInBrowser: boolean
   setVoteBoardInBrowser: (on: boolean) => void
@@ -61,8 +58,6 @@ export const useUiStore = create<UiStore>()(
       setShowVoiceLab: (showVoiceLab) => set({ showVoiceLab }),
       flickCoLayout: DEFAULT_FLICK_CO_LAYOUT,
       setFlickCoLayout: (flickCoLayout) => set({ flickCoLayout }),
-      quickCoInBrowser: false,
-      setQuickCoInBrowser: (quickCoInBrowser) => set({ quickCoInBrowser }),
       voteBoardInBrowser: false,
       setVoteBoardInBrowser: (voteBoardInBrowser) => set({ voteBoardInBrowser }),
       nightLikeDesktopInBrowser: false,

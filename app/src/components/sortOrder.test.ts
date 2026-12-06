@@ -37,10 +37,11 @@ describe('insertIndexAt', () => {
 
 describe('normalizeDaySectionOrder', () => {
   it('保存がなければ初期の並び', () => {
-    expect(normalizeDaySectionOrder(undefined)).toEqual(['co', 'claims', 'memo'])
+    expect(normalizeDaySectionOrder(undefined)).toEqual(['co', 'claims'])
   })
 
   it('知らない欄・重複を捨て、足りない欄を後ろに足す', () => {
-    expect(normalizeDaySectionOrder(['claims', 'xxx', 'claims', 'seerList', 'memo'])).toEqual(['claims', 'memo', 'co'])
+    // 備考は日数・進行の欄にまとめたので、古い並び順に残っていても捨てる。
+    expect(normalizeDaySectionOrder(['claims', 'xxx', 'claims', 'seerList', 'memo'])).toEqual(['claims', 'co'])
   })
 })

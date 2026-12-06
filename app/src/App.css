@@ -1272,3 +1272,33 @@ body.sorting-sections * {
   opacity: 0.4;
   border: 1px dashed var(--btn-border);
 }
+
+/* 昼の「日数・進行」と「備考」をまとめた欄：幅があれば左右に並べ、狭ければ備考を下に回す（ブラウザ版・デスクトップ版共通）。 */
+.day-progress-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: stretch;
+}
+
+.day-progress-main {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.day-progress-memo {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.day-progress-memo textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 4.5em;
+  box-sizing: border-box;
+  font-weight: normal;
+  resize: vertical;
+}
