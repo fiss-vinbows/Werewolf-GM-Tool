@@ -1,6 +1,7 @@
 import { useUiStore } from '../store/uiStore'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
+import { HelpNote } from './HelpNote'
 import { DEFAULT_ROLE_NAMES } from '../domain/types'
 import {
   DEFAULT_FLICK_CO_LAYOUT,
@@ -40,11 +41,11 @@ export function FlickLayoutSettings() {
   return (
     <section className="card">
       <h2>クイックCOの配置</h2>
-      <p className="hint">
+      <HelpNote id="config-flick-layout" label="説明">
         クイックCOは、昼にプレイヤーの名前を押したままにすると出るメニューです。押したまま方向へずらして離すと、その方向の内容を記録します（離すと必ず閉じます）。
         ここでは8方向それぞれに何を置くかを選びます。ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わります。
         撤回・誤記取消は、その人がCOしているときだけ表示されます。人狼・狂人のCOは使う場面が限られるので、メニューでは小さく表示されます。
-      </p>
+      </HelpNote>
       <div className="flick-settings-grid">
         <div className="flick-settings-center" style={{ gridColumn: 2, gridRow: 2 }}>
           プレイヤー名

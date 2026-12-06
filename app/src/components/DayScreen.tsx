@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
-import { DEFAULT_ROLE_NAMES, type CoStatus, type ResultClaimKind, type RoleKey } from '../domain/types'
+import { DEFAULT_ROLE_NAMES, type CoStatus, type Player, type ResultClaimKind, type RoleKey } from '../domain/types'
 import { formatWolfResult } from '../domain/resultLabel'
 import { CoBoard } from './CoBoard'
+import { comparePlayers } from '../domain/playerOrder'
+import { ROLE_COLORS } from '../domain/roleColors'
 import { canSpeak } from '../domain/speech'
 import { AiCoNotice } from './AiCoNotice'
 import { ResultClaimMatrix } from './ResultClaimMatrix'
@@ -34,7 +36,7 @@ export function DayScreen({
   onGoToVote?: () => void
   hideCoBoard?: boolean
   claimMatrix?: boolean
-  // 役職CO・予言者CO一覧・備考・公表結果の履歴の欄を、ドラッグで並べ替えられるようにする（デスクトップ版）。
+  // 役職CO・公表結果の履歴・備考の欄を、ドラッグで並べ替えられるようにする（デスクトップ版）。
   sortableSections?: boolean
 }) {
   const game = useGameStore((s) => s.game)
@@ -48,6 +50,13 @@ export function DayScreen({
   const updateMeta = useGameStore((s) => s.updateMeta)
   const sectionOrder = useUiStore((s) => s.daySectionOrder)
   const setSectionOrder = useUiStore((s) => s.setDaySectionOrder)
+  const quickCo = useUiStore((s) => s.quickCoInBrowser)
+  const showRoles = useUiStore((s) => s.coShowRoles)
+  const setShowRoles = useUiStore((s) => s.setCoShowRoles)
+  const sortModeRaw = useUiStore((s) => s.coSortMode)
+  const setSortMode = useUiStore((s) => s.setCoSortMode)
+  // 実役職を隠しているときに役職順で並べると役職が分かってしまうので、番号順に固定する。
+  const sortMode = showRoles ? sortModeRaw : 'seat'
 
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const kindLabel = (kind: ResultClaimKind) => roleName(kind === 'guard' ? 'bodyguard' : kind)
@@ -71,7 +80,7 @@ export function DayScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs, game.discussionEnded])
 
-  // 並べ替えられる欄（役職CO・予言者CO一覧・備考・公表結果の履歴）。
+  // 並べ替えられる欄（役職CO・公表結果の履歴・備考）。
   const sections: Record<DaySectionKey, { title: string; node: React.ReactNode }> = {
     co: {
       title: '役職CO',
@@ -81,7 +90,50 @@ export function DayScreen({
           {hideCoBoard ? (
             <p className="hint">COと結果の記録は、左の参加者一覧で行います（役職ラベル・白丸／黒丸をプレイヤーへドラッグ）。</p>
           ) : (
-            <CoBoard />
+            <>
+              {quickCo && (
+                <div className="co-view-controls">
+                  <label className="toggle-with-labels" style={{ flexDirection: 'row', whiteSpace: 'nowrap' }} title="参加者に画面を見られるときは消してください">
+                    <span className="toggle-switch">
+                      <input type="checkbox" checked={showRoles} onChange={(e) => setShowRoles(e.target.checked)} />
+                      <span className="toggle-slider" />
+                    </span>
+                    実役職を表示
+                  </label>
+                  <span className="co-sort" role="group" aria-label="並べ方">
+                    {([['seat', '番号順'], ['role', '役職順']] as const).map(([k, label]) => (
+                      <button
+                        key={k}
+                        className={sortMode === k ? 'active' : ''}
+                        disabled={k === 'role' && !showRoles}
+                        title={k === 'role' && !showRoles ? '実役職を消している間は使えません' : undefined}
+                        onClick={() => setSortMode(k)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+              )}
+              <CoBoard
+                {...(quickCo
+                  ? {
+                      layout: 'seats' as const,
+                      flickCo: true,
+                      showCoLabel: true,
+                      quickMedium: true,
+                      playerOrder: comparePlayers(sortMode),
+                      hideTrueRoles: !showRoles,
+                      renderLead: (p: Player) =>
+                        showRoles ? (
+                          <span className={`co-role-tag${p.actualRole ? '' : ' co-role-tag-empty'}`} style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined} title="実役職">
+                            {p.actualRole ? roleName(p.actualRole) : '－'}
+                          </span>
+                        ) : null,
+                    }
+                  : {})}
+              />
+            </>
           )}
           <div className="table-scroll">
           <table>
@@ -115,44 +167,6 @@ export function DayScreen({
             </tbody>
           </table>
           </div>
-        </section>
-      ),
-    },
-    seerList: {
-      title: `${roleName('seer')}CO一覧`,
-      node: (
-        <section className="card">
-          <h2>{roleName('seer')}CO一覧（{roleName('seer')}をCOした人だけをまとめた記録）</h2>
-          <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>日</th>
-                <th>投票番目</th>
-                <th>プレイヤー</th>
-                <th>状態</th>
-              </tr>
-            </thead>
-            <tbody>
-              {game.coRecords
-                .filter((c) => c.claimedRole === 'seer')
-                .slice()
-                .sort((a, b) => b.eventOrder - a.eventOrder)
-                .map((c) => {
-                  const p = game.players.find((pl) => pl.id === c.playerId)
-                  return (
-                    <tr key={c.id}>
-                      <td>{c.day}日目</td>
-                      <td>{c.afterVoteCount != null ? `${c.afterVoteCount}票目の後` : '－'}</td>
-                      <td>{p?.displayName}</td>
-                      <td>{CO_STATUS_LABELS[c.status]}</td>
-                    </tr>
-                  )
-                })}
-            </tbody>
-          </table>
-          </div>
-          {game.coRecords.filter((c) => c.claimedRole === 'seer').length === 0 && <p className="hint">まだ{roleName('seer')}のCOはありません。</p>}
         </section>
       ),
     },

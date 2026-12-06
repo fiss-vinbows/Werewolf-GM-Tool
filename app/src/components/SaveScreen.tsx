@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { downloadTextFile, exportGameJson, exportGameText } from '../domain/export'
 import { exportResultCsv } from '../domain/exportCsv'
-import { RoleRoster } from './RoleRoster'
 import { DEFAULT_ROLE_NAMES, WINNER_LABELS, foxCountsAsHuman, hasFox, type RoleKey } from '../domain/types'
 
 export function SaveScreen() {
@@ -18,11 +17,6 @@ export function SaveScreen() {
 
   return (
     <div className="screen">
-      <section className="card">
-        <h2>実役職一覧</h2>
-        <RoleRoster />
-      </section>
-
       <section className="card">
         <h2>勝敗判定・終了</h2>
         <p className="hint">

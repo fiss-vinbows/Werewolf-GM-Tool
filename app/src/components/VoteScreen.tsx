@@ -103,10 +103,14 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
   const maxCount = Math.max(0, ...counts.map((c) => c.count))
   const leaders = counts.filter((c) => c.count === maxCount && maxCount > 0)
 
-  // AIの投票順と判断タイミング（4-4・4-4-2）。通常投票は中央順、決選投票は人間の票を見る前に固定する。
+  // AIの投票順と判断タイミング（4-4・4-4-2）。通常投票は中央順か自律（各AIが自分で決めた番）、
+  // 決選投票は人間の票を見る前に固定する。自律の番は発表しない（その番になったときだけ知らせる）。
   const aiVoters = voters.filter((v) => v.isAi).sort((a, b) => a.registrationOrder - b.registrationOrder)
+  const autonomous = round.kind === 'normal' && !!round.aiTiming
   const aiSlots = aiVoters.map((ai, i) => {
-    const slot = round.kind === 'normal' ? Math.min((round.aiOrder ?? 1) + i, voters.length) : null
+    const own = round.aiTiming?.find((t) => t.aiId === ai.id)
+    const slot =
+      round.kind !== 'normal' ? null : Math.min(own ? own.slot : (round.aiOrder ?? 1) + (round.aiTiming ? 0 : i), voters.length)
     const votedCount = round.votes.filter((v) => v.voterId !== ai.id).length
     const due = !round.resolved && !votedVoterIds.has(ai.id) && (slot === null || votedCount >= slot - 1)
     const decision = round.aiDecisions?.find((d) => d.aiId === ai.id && d.status !== 'superseded')
@@ -242,13 +246,28 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
 
       {aiSlots.length > 0 && !round.resolved && (
         <div className="ai-vote-panel">
+          {autonomous && (
+            <details className="ai-vote-plan">
+              <summary>AIの投票の順番（GM専用・非公開）</summary>
+              <ul className="ai-reasons">
+                {aiSlots.map(({ ai, slot }) => (
+                  <li key={ai.id}>
+                    {ai.displayName}：{slot}番目（{round.aiTiming?.find((t) => t.aiId === ai.id)?.reason}）
+                  </li>
+                ))}
+              </ul>
+              <div className="hint">順番は発表しません。その番になると「AI〇〇が投票します」と出ます。</div>
+            </details>
+          )}
           {aiSlots.map(({ ai, slot, due, remaining, decision }) => {
+            // 自律では、その番が来るまで何も出さない（事前に発表しない）。
+            if (autonomous && !due && !decision) return null
             const target = decision && game.players.find((p) => p.id === decision.targetId)
             return (
               <div key={ai.id} className={`ai-vote-notice${due ? ' due' : ''}`}>
                 <div>
                   <b>AI {ai.displayName}</b>
-                  {slot !== null && `（${slot}番目に投票）`}
+                  {autonomous ? decision?.status !== 'announced' && 'が投票します' : slot !== null && `（${slot}番目に投票）`}
                   {decision?.status === 'announced' && '：発表済み'}
                   {!due && !decision && slot !== null && `：あと${remaining}票入力するとAIの番です`}
                 </div>

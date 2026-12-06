@@ -471,3 +471,58 @@ export function centralVoteOrder(voterCount: number, rng: Rng = Math.random): nu
   if (voterCount % 2 === 1) return (voterCount + 1) / 2
   return voterCount / 2 + (rng() < 0.5 ? 0 : 1)
 }
+
+// ---- 通常投票でのAIの投票の順番（自律、2026-12-06） ----
+// 設定で「自律」のとき、AIは中央順ではなく、自分の状況で何番目に投票するかを決める。
+// 投票の順番は事前に発表しない（その番になったら「AI〇〇が投票します」と出すだけ）。
+
+// 早めに投票する／遅めに投票する／決め手なし（全体からランダム）。
+export type VoteTimingTendency = 'early' | 'late' | 'free'
+
+export type VoteTimingPlan = { tendency: VoteTimingTendency; reason: string }
+
+// その日の通常投票を始める時点の情報で、早めか遅めかを決める。
+export function decideVoteTiming(view: AiView): VoteTimingPlan {
+  // 人狼・狂人は、仲間や周りの票の流れを見てから合わせたいので遅めに入れる。
+  if (view.selfRole === 'wolf') return { tendency: 'late', reason: '人狼：仲間や周りの票の流れを見てから投票したい' }
+  if (view.selfRole === 'madman') return { tendency: 'late', reason: '狂人：票の流れを見て人狼に合わせたい' }
+  // 村人陣営：投票先がもう決まっているなら、早めに入れて票を集める。
+  const wolves = [...confirmedWolves(view).entries()].filter(([id]) => isAlive(view, id))
+  if (wolves.length > 0) {
+    const [id, why] = wolves[0]
+    return { tendency: 'early', reason: `投票先が決まっている（${nameOf(view, id)}：${why}）` }
+  }
+  const wolfCo = wolfCoOrder(view).filter((id) => id !== view.selfId)
+  if (wolfCo.length > 0) return { tendency: 'early', reason: `投票先が決まっている（人狼COの${nameOf(view, wolfCo[0])}）` }
+  return { tendency: 'free', reason: '決め手がないので、順番はランダム' }
+}
+
+// 各AIの投票する番（1〜voterCount）を決める。早めは前から3分の1、遅めは後ろから3分の1の中でランダム。
+// 2人のAIが同じ番になったら、近い空いている番へずらす（同じ範囲の中を優先）。
+export function autonomousVoteSlots(
+  plans: { aiId: PlayerId; tendency: VoteTimingTendency }[],
+  voterCount: number,
+  rng: Rng = Math.random,
+): Map<PlayerId, number> {
+  const result = new Map<PlayerId, number>()
+  if (voterCount <= 0) return result
+  const third = Math.max(1, Math.ceil(voterCount / 3))
+  const used = new Set<number>()
+  for (const { aiId, tendency } of plans) {
+    const [lo, hi] = tendency === 'early' ? [1, third] : tendency === 'late' ? [voterCount - third + 1, voterCount] : [1, voterCount]
+    let slot = lo + Math.floor(rng() * (hi - lo + 1))
+    if (used.has(slot)) {
+      // 空いている番のうち、範囲の中で一番近いもの。範囲がいっぱいなら全体で一番近いもの。
+      const free = (from: number, to: number) => {
+        const xs: number[] = []
+        for (let s = from; s <= to; s++) if (!used.has(s)) xs.push(s)
+        return xs
+      }
+      const cand = free(lo, hi).length > 0 ? free(lo, hi) : free(1, voterCount)
+      if (cand.length > 0) slot = cand.reduce((best, s) => (Math.abs(s - slot) < Math.abs(best - slot) ? s : best))
+    }
+    used.add(slot)
+    result.set(aiId, slot)
+  }
+  return result
+}

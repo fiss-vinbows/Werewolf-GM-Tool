@@ -159,14 +159,14 @@ export default function App() {
               }}
             />
           )}
-          {view === 'night' && <NightScreen hideRoleRoster onNextDay={() => setView('day')} />}
+          {view === 'night' && <NightScreen hideRoleRoster resultMatrix onNextDay={() => setView('day')} />}
           {view === 'save' && <SaveScreen />}
           {view === 'data' && <DataScreen />}
           {view === 'config' && (
             <div className="screen">
               {/* デスクトップ版だけの設定（昼のCOメニューの配置）を先に出し、そのあとに本体の設定を続ける。 */}
               <FlickLayoutSettings />
-              <ConfigScreen />
+              <ConfigScreen hideFlickLayout />
             </div>
           )}
           {view === 'info' && <InfoScreen />}

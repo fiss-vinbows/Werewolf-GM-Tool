@@ -1,10 +1,11 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { PlayerSortMode } from '../domain/playerOrder'
 import { DEFAULT_FLICK_CO_LAYOUT, normalizeFlickLayout, type FlickCoLayout } from '../domain/flickLayout'
 
 // 昼の画面で並べ替えられる欄（デスクトップ版）。
-export type DaySectionKey = 'co' | 'seerList' | 'memo' | 'claims'
-export const DEFAULT_DAY_SECTION_ORDER: DaySectionKey[] = ['co', 'seerList', 'memo', 'claims']
+export type DaySectionKey = 'co' | 'claims' | 'memo'
+export const DEFAULT_DAY_SECTION_ORDER: DaySectionKey[] = ['co', 'claims', 'memo']
 
 // 保存された並び順を確かめる。知らない欄は捨て、足りない欄は初期の並びの順で後ろに足す。
 export function normalizeDaySectionOrder(order: unknown): DaySectionKey[] {
@@ -26,7 +27,15 @@ type UiStore = {
   // クイックCOシステム（フリック入力式のCOメニュー）の配置（デスクトップ版の昼で使う）。
   flickCoLayout: FlickCoLayout
   setFlickCoLayout: (layout: FlickCoLayout) => void
-  // 昼の画面の欄（役職CO・予言者CO一覧・備考・公表結果の履歴）の並び順（デスクトップ版でドラッグして変える）。
+  // ブラウザ版の昼画面で、デスクトップ版と同じクイックCO（名前を押したままフリック）を使うか。
+  quickCoInBrowser: boolean
+  setQuickCoInBrowser: (on: boolean) => void
+  // クイックCO表示（席順の一覧）での、実役職の表示と並べ方。
+  coShowRoles: boolean
+  setCoShowRoles: (on: boolean) => void
+  coSortMode: PlayerSortMode
+  setCoSortMode: (mode: PlayerSortMode) => void
+  // 昼の画面の欄（役職CO・公表結果の履歴・備考）の並び順（デスクトップ版でドラッグして変える）。
   daySectionOrder: DaySectionKey[]
   setDaySectionOrder: (order: DaySectionKey[]) => void
 }
@@ -40,6 +49,12 @@ export const useUiStore = create<UiStore>()(
       setShowVoiceLab: (showVoiceLab) => set({ showVoiceLab }),
       flickCoLayout: DEFAULT_FLICK_CO_LAYOUT,
       setFlickCoLayout: (flickCoLayout) => set({ flickCoLayout }),
+      quickCoInBrowser: false,
+      setQuickCoInBrowser: (quickCoInBrowser) => set({ quickCoInBrowser }),
+      coShowRoles: true,
+      setCoShowRoles: (coShowRoles) => set({ coShowRoles }),
+      coSortMode: 'seat',
+      setCoSortMode: (coSortMode) => set({ coSortMode }),
       daySectionOrder: DEFAULT_DAY_SECTION_ORDER,
       setDaySectionOrder: (order) => set({ daySectionOrder: normalizeDaySectionOrder(order) }),
     }),

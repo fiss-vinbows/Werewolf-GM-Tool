@@ -191,7 +191,15 @@ export type VoteRound = {
   nextVoteOrder: number
   // AIの投票判断（4-4・5-2）。旧データには存在しないため省略可能。
   aiDecisions?: AiVoteDecision[]
+  // 自律の投票順（設定 aiVoteTiming が自律のとき）で、各AIが何番目に投票するかと、その理由（GM専用）。
+  // 中央順のラウンド・旧データにはない。
+  aiTiming?: AiVoteTiming[]
 }
+
+export type AiVoteTiming = { aiId: PlayerId; slot: number; reason: string }
+
+// 通常投票でのAIの投票の順番：中央固定（方針D）か、自律（状況で決める、2026-12-06）。
+export type AiVoteTimingMode = 'central' | 'autonomous'
 
 // AIの投票判断の記録。shown=GM画面に表示済み・未発表、announced=GMが口頭発表して票を確定済み、
 // superseded=入力訂正などで再判断したため無効（履歴として残す）。
@@ -266,6 +274,8 @@ export type GameMeta = {
   playerCount: SupportedPlayerCount
   // 通常投票のAI中央投票順の初期値。設定画面で入力し、投票ラウンド開始時の初期値として使う。
   defaultAiOrder: number | null
+  // 通常投票でのAIの投票の順番の決め方。古い保存データにはない（未設定は「自律」）。
+  aiVoteTiming?: AiVoteTimingMode
   // 昼フェイズの議論タイマーの既定の残り時間（秒）。設定画面・昼画面のどちらからも変更できる。
   defaultTimerSeconds: number
   // 人狼／人間ではないの表記方法（黒・白表記との切り替え）。

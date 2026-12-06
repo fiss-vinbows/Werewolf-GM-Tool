@@ -7,12 +7,13 @@ import { emptySeatName } from '../domain/roster'
 import { claimResultsFor, pendingAiResultNotices } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
-import { AI_VOTE_POLICY_VERSION, centralVoteOrder, decideVote } from '../domain/ai/vote'
+import { AI_VOTE_POLICY_VERSION, autonomousVoteSlots, centralVoteOrder, decideVote, decideVoteTiming } from '../domain/ai/vote'
 import { AI_NIGHT_POLICY_VERSION, decideGuardTarget, decideSeerTarget, decideWolfAttack } from '../domain/ai/night'
 import type {
   AiNightActionKind,
   AiNightDecision,
   AiVoteDecision,
+  AiVoteTiming,
   AttackSuggestion,
   CoRecord,
   CoStatus,
@@ -47,6 +48,7 @@ function createStateKeepingSettings(prev: GameState): GameState {
     ruleNote: m.ruleNote,
     roleNames: m.roleNames,
     defaultAiOrder: m.defaultAiOrder,
+    aiVoteTiming: m.aiVoteTiming,
     defaultTimerSeconds: m.defaultTimerSeconds,
     resultLabelStyle: m.resultLabelStyle,
     day1WhiteNoticeMode: m.day1WhiteNoticeMode,
@@ -734,10 +736,20 @@ export const useGameStore = create<GameStore>()(
         get().pushHistory('投票ラウンド開始')
         const id = newEventId('round')
         set((s) => {
-          // AIが参加する通常投票では、初期値がなければ中央順をラウンド開始時に1度だけ抽選して保存する（方針D）。
-          const hasAi = s.game.players.some((p) => p.alive && p.isAi)
-          if (kind === 'normal' && aiOrder === null && hasAi) {
-            aiOrder = centralVoteOrder(s.game.players.filter((p) => p.alive).length)
+          const alive = s.game.players.filter((p) => p.alive)
+          const hasAi = alive.some((p) => p.isAi)
+          let aiTiming: AiVoteTiming[] | undefined
+          if (kind === 'normal' && hasAi && (s.game.meta.aiVoteTiming ?? 'autonomous') === 'autonomous') {
+            // 自律：各AIが自分の状況で早め・遅めを決め、何番目に投票するかをラウンド開始時に1度だけ決めて保存する。
+            // 順番は発表しない（GM専用の記録）。
+            aiOrder = null
+            const ais = alive.filter((p) => p.isAi).sort((a, b) => a.registrationOrder - b.registrationOrder)
+            const plans = ais.map((p) => ({ aiId: p.id, ...decideVoteTiming(buildAiView(s.game, p.id)) }))
+            const slots = autonomousVoteSlots(plans, alive.length)
+            aiTiming = plans.map((pl) => ({ aiId: pl.aiId, slot: slots.get(pl.aiId)!, reason: pl.reason }))
+          } else if (kind === 'normal' && aiOrder === null && hasAi) {
+            // 中央固定：初期値がなければ中央順をラウンド開始時に1度だけ抽選して保存する（方針D）。
+            aiOrder = centralVoteOrder(alive.length)
           }
           const round: VoteRound = {
             id,
@@ -749,6 +761,7 @@ export const useGameStore = create<GameStore>()(
             executedId: null,
             resolved: false,
             nextVoteOrder: 1,
+            ...(aiTiming ? { aiTiming } : {}),
           }
           return { game: { ...s.game, voteRounds: [...s.game.voteRounds, round] } }
         })

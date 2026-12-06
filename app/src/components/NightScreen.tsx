@@ -4,9 +4,19 @@ import type { AiNightActionKind, PlayerId } from '../domain/types'
 import { formatWolfResult } from '../domain/resultLabel'
 import { RoleRoster } from './RoleRoster'
 import { HelpNote } from './HelpNote'
+import { NightResultMatrix } from './NightResultMatrix'
 
 // hideRoleRoster：デスクトップ版のように、実役職を別の場所（左の参加者欄）で見られるときは、ここの実役職一覧を出さない。
-export function NightScreen({ onNextDay, hideRoleRoster = false }: { onNextDay?: () => void; hideRoleRoster?: boolean }) {
+// resultMatrix：予言・霊媒結果の履歴を、公表結果の履歴と同じ見た目の表（役職ごとの行×日ごとの列）にする（デスクトップ版）。
+export function NightScreen({
+  onNextDay,
+  hideRoleRoster = false,
+  resultMatrix = false,
+}: {
+  onNextDay?: () => void
+  hideRoleRoster?: boolean
+  resultMatrix?: boolean
+}) {
   const game = useGameStore((s) => s.game)
   const setSeerAction = useGameStore((s) => s.setSeerAction)
   const skipSeerAction = useGameStore((s) => s.skipSeerAction)
@@ -192,7 +202,9 @@ export function NightScreen({ onNextDay, hideRoleRoster = false }: { onNextDay?:
 
       <section className="card">
         <h2>予言・霊媒結果の履歴</h2>
-        {!game.day1WhiteNotice && game.nightRecords.filter((n) => n.seer || n.medium).length === 0 ? (
+        {resultMatrix ? (
+          <NightResultMatrix />
+        ) : !game.day1WhiteNotice && game.nightRecords.filter((n) => n.seer || n.medium).length === 0 ? (
           <p className="hint">まだ結果はありません。</p>
         ) : (
           <table>

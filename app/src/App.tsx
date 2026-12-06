@@ -91,7 +91,7 @@ function App() {
       <main>
         {tab === 'roster' && <RosterScreen onApplied={() => setTab('players')} />}
         {tab === 'players' && <PlayersScreen onRegistered={() => setTab('day')} />}
-        {tab === 'day' && <DayScreen onGoToVote={goToVote} />}
+        {tab === 'day' && <DayScreen onGoToVote={goToVote} claimMatrix />}
         {tab === 'vote' && <VoteScreen onGoToNight={goToNight} />}
         {tab === 'night' && <NightScreen onNextDay={() => setTab('day')} />}
         {tab === 'history' && <HistoryScreen />}
