@@ -4,7 +4,7 @@ import { createInitialGameState, createInitialPlayers, newEventId } from '../dom
 import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
-import { claimResultsFor, pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
+import { claimResultsFor, pendingAiResultNotices, undisclosedTrueResults } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
 import { AI_VOTE_POLICY_VERSION, autonomousVoteSlots, centralVoteOrder, decideVote, decideVoteTiming } from '../domain/ai/vote'
@@ -199,8 +199,9 @@ type GameStore = {
   retractCoRecord: (coId: string) => void
   // CO済みAIの新しい結果（前日の夜・処刑の分）をまとめて公表結果として記録する。
   discloseAiResults: (playerId: PlayerId) => void
-  // 予言者COしている真の予言者の、まだ公表していない正しい結果をまとめて公表結果として記録する（クイックCOの「結果開示」）。
-  discloseTrueSeerResults: (playerId: PlayerId) => void
+  // その役職でCOしている真の予言者・霊媒師の、まだ公表していない正しい結果をまとめて公表結果として記録する
+  // （クイックCOの「結果開示」）。
+  discloseTrueResults: (playerId: PlayerId, role: 'seer' | 'medium') => void
   // 誤記取り消し：GMの入力ミスとして記録自体を消す（本当に起きたCO撤回とは区別する、4-7）。
   eraseCoRecord: (coId: string) => void
   changeCoRecord: (input: {
@@ -602,25 +603,25 @@ export const useGameStore = create<GameStore>()(
         })
       },
 
-      discloseTrueSeerResults: (playerId) => {
+      discloseTrueResults: (playerId, role) => {
         const g0 = get().game
         if (!canSpeak(g0, playerId)) return
-        const results = undisclosedTrueSeerResults(g0, playerId)
+        const results = undisclosedTrueResults(g0, playerId, role)
         if (results.length === 0) return
-        get().pushHistory('予言者の正しい結果の開示')
+        get().pushHistory(role === 'seer' ? '予言者の正しい結果の開示' : '霊媒師の正しい結果の開示')
         set((s) => {
           const g = cloneState(s.game)
-          const co = g.coRecords.find((c) => c.playerId === playerId && c.status === 'active' && c.claimedRole === 'seer')
+          const co = g.coRecords.find((c) => c.playerId === playerId && c.status === 'active' && c.claimedRole === role)
           if (!co) return { game: s.game }
           // 対象日は、ドラッグでの色付けと同じく公表した順番で数える。
-          let order = g.resultClaims.filter((c) => c.speakerId === playerId && c.kind === 'seer').length
+          let order = g.resultClaims.filter((c) => c.speakerId === playerId && c.kind === role).length
           for (const r of results) {
             order += 1
             g.resultClaims.push({
               id: newEventId('claim'),
               eventOrder: nextEventOrder(g),
               coId: co.id,
-              kind: 'seer',
+              kind: role,
               speakerId: playerId,
               targetId: r.targetId,
               targetDay: order,

@@ -4,6 +4,7 @@ import { SeerMarks } from '@app/components/SeerMarks'
 import { CoBoard } from '@app/components/CoBoard'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type RoleKey } from '@app/domain/types'
+import { isShownAlive } from '@app/domain/visibility'
 import { comparePlayers, type PlayerSortMode } from '../playerOrder'
 import { useDesktopUiStore } from '../desktopUiStore'
 import { ToggleSwitch } from './ToggleSwitch'
@@ -25,7 +26,9 @@ export function PlayerPanel() {
   const compare = comparePlayers(sortMode)
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const players = [...game.players].sort(compare)
-  const alive = players.filter((p) => p.alive)
+  // その夜に死亡した人は、昼フェイズに戻るまで生存者として見せる（狩人の護衛の成否に関係なく暗くしない）。
+  const shownAlive = (p: Player) => isShownAlive(game, p)
+  const alive = players.filter(shownAlive)
 
   // 今日の最新の投票ラウンド（投票の途中経過を見るため）。
   const todayRound = [...game.voteRounds].reverse().find((r) => r.day === game.day)
@@ -113,7 +116,7 @@ export function PlayerPanel() {
             const vote = voteOf(p)
             const target = vote ? game.players.find((q) => q.id === vote.targetId) : undefined
             return (
-              <li key={p.id} className={`dt-player${p.alive ? '' : ' dt-player-dead'}`}>
+              <li key={p.id} className={`dt-player${shownAlive(p) ? '' : ' dt-player-dead'}`}>
                 {ui.showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
                 <span className="dt-player-main">
                   {roleTag(p)}

@@ -2,6 +2,7 @@ import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type RoleKey } from '../domain/types'
 import { PlayerName } from './PlayerName'
+import { isShownAlive } from '../domain/visibility'
 
 // 昼のCOボードと同じ色分け・レイアウトで、実役職ごとの一覧を表示する（夜・保存画面用）。
 export function RoleRoster() {
@@ -22,7 +23,8 @@ export function RoleRoster() {
                 <div className="role-area-label">{roleName(role)}</div>
                 <div className="player-drop-row">
                   {members.map((p) => (
-                    <div key={p.id} className={`player-drop-target${!p.alive ? ' player-dead' : ''}`}>
+                    // その夜の死亡は、昼フェイズに戻るまで暗くしない（isShownAlive）。
+                    <div key={p.id} className={`player-drop-target${!isShownAlive(game, p) ? ' player-dead' : ''}`}>
                       <span className="player-name-label">
                         <PlayerName player={p} />
                       </span>

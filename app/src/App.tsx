@@ -13,6 +13,7 @@ import { AiLogScreen } from './components/AiLogScreen'
 import { InfoScreen } from './components/InfoScreen'
 import { useUiStore } from './store/uiStore'
 import { WINNER_LABELS } from './domain/types'
+import { isShownAlive } from './domain/visibility'
 
 // 音声入力の試作は大きな部品（音声モデルの実行環境）を使うため、タブを開いたときだけ読み込む。
 const VoiceLabScreen = lazy(() => import('./components/VoiceLabScreen').then((m) => ({ default: m.VoiceLabScreen })))
@@ -39,7 +40,8 @@ function App() {
   const showVoiceLab = useUiStore((s) => s.showVoiceLab)
   const tabs = showVoiceLab ? [...TABS, { key: 'voice' as Tab, label: '音声（試作）' }] : TABS
 
-  const aliveCount = game.players.filter((p) => p.alive).length
+  // その夜の死亡は、昼フェイズに戻るまで生存数から引かない（isShownAlive）。
+  const aliveCount = game.players.filter((p) => isShownAlive(game, p)).length
 
   // 議論中にうっかり投票タブへ移動しないよう、また昼の間は夜の操作をできないよう、
   // フェイズの進み具合に応じてタブ自体をロックする（誤操作防止）。

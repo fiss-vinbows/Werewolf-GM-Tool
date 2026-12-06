@@ -10,6 +10,7 @@ import { ConfigScreen } from '@app/components/ConfigScreen'
 import { InfoScreen } from '@app/components/InfoScreen'
 import { FlickLayoutSettings } from '@app/components/FlickLayoutSettings'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
+import { isShownAlive } from '@app/domain/visibility'
 import { PlayerPanel } from './components/PlayerPanel'
 import { PanelResizer } from './components/PanelResizer'
 import { useDesktopUiStore, VOTE_BOARD_MIN_WIDTH } from './desktopUiStore'
@@ -91,7 +92,8 @@ export default function App() {
   const nightUnlocked = game.phase === 'night' || game.finished
   const locked = (v: View) => (v === 'vote' ? !voteUnlocked : v === 'night' ? !nightUnlocked : false)
 
-  const aliveCount = game.players.filter((p) => p.alive).length
+  // その夜の死亡は、昼フェイズに戻るまで生存数から引かない（isShownAlive）。
+  const aliveCount = game.players.filter((p) => isShownAlive(game, p)).length
   const status = game.finished
     ? `終了（${game.winner ? WINNER_LABELS[game.winner] : ''}）`
     : `${game.day}日目・${PHASE_LABELS[game.phase]}`

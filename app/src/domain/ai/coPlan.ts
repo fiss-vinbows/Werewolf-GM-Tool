@@ -298,16 +298,17 @@ export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole
   return list
 }
 
-// 真の予言者（人間・AIとも）がまだ公表していない正しい予言結果（初日白＋確定済みの各夜）。
-// クイックCOの「結果開示」で使う。同じ相手・同じ色の公表結果（取り消していないもの）がすでにあれば済みとみなす。
-// 予言者COをしていない人・真の予言者でない人は空。
-export function undisclosedTrueSeerResults(game: GameState, playerId: PlayerId): DisclosedResult[] {
+// 真の予言者・霊媒師（人間・AIとも）がまだ公表していない正しい結果
+// （予言者：初日白＋確定済みの各夜、霊媒師：確定済みの各霊媒）。クイックCOの「結果開示」で使う。
+// 同じ相手・同じ色の公表結果（取り消していないもの）がすでにあれば済みとみなす。
+// その役職でCOしていない人・その役職の本物でない人は空。
+export function undisclosedTrueResults(game: GameState, playerId: PlayerId, role: 'seer' | 'medium'): DisclosedResult[] {
   const me = game.players.find((x) => x.id === playerId)
-  if (me?.actualRole !== 'seer') return []
+  if (me?.actualRole !== role) return []
   const co = game.coRecords.find((c) => c.playerId === playerId && c.status === 'active')
-  if (co?.claimedRole !== 'seer') return []
-  const done = game.resultClaims.filter((c) => c.speakerId === playerId && c.kind === 'seer' && !c.retracted)
-  return claimResultsFor(game, playerId, 'seer').filter((r) => !done.some((c) => c.targetId === r.targetId && c.result === r.result))
+  if (co?.claimedRole !== role) return []
+  const done = game.resultClaims.filter((c) => c.speakerId === playerId && c.kind === role && !c.retracted)
+  return claimResultsFor(game, playerId, role).filter((r) => !done.some((c) => c.targetId === r.targetId && c.result === r.result))
 }
 
 // すでにCO済みのAI（予言者・霊媒師）が、新たに開示すべき結果（前日の夜・処刑の分）。

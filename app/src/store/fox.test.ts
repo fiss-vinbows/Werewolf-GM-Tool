@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { computeWinner, useGameStore } from './gameStore'
 import { createInitialGameState } from '../domain/factory'
 import { roleCountsFor, roleLayoutRowsFor, type Player, type RoleKey } from '../domain/types'
-import { claimResultsFor, pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
+import { claimResultsFor, pendingAiResultNotices, undisclosedTrueResults } from '../domain/ai/coPlan'
+import { isShownAlive } from '../domain/visibility'
 import { validateRoleAssignment } from '../domain/roleValidation'
 
 // 15人村（妖狐）：p1〜p3 人狼、p4 予言者、p5 霊媒師、p6 狩人、p7 狂人、p8 妖狐、p9〜p15 村人
@@ -327,22 +328,66 @@ describe('真の予言者のクイックCO「結果開示」', () => {
     ] as never
     useGameStore.setState({ game: g })
     // CO前は何も出さない
-    expect(undisclosedTrueSeerResults(st().game, 'p4')).toEqual([])
+    expect(undisclosedTrueResults(st().game, 'p4', 'seer')).toEqual([])
     st().addCoRecord({ playerId: 'p4', claimedRole: 'seer', day: 3 })
     // 初日白はドラッグで公表済み → 残り2件
     st().addJudgmentByDrag('p4', 'p9', 'not-wolf', 'seer')
-    expect(undisclosedTrueSeerResults(st().game, 'p4').map((r) => r.targetId)).toEqual(['p10', 'p1'])
-    st().discloseTrueSeerResults('p4')
+    expect(undisclosedTrueResults(st().game, 'p4', 'seer').map((r) => r.targetId)).toEqual(['p10', 'p1'])
+    st().discloseTrueResults('p4', 'seer')
     const claims = st().game.resultClaims.filter((c) => c.speakerId === 'p4')
     expect(claims.map((c) => [c.targetId, c.result, c.targetDay])).toEqual([
       ['p9', 'not-wolf', 1],
       ['p10', 'not-wolf', 2],
       ['p1', 'wolf', 3],
     ])
-    expect(undisclosedTrueSeerResults(st().game, 'p4')).toEqual([])
+    expect(undisclosedTrueResults(st().game, 'p4', 'seer')).toEqual([])
     // 騙りの予言者（人狼p1）には出さない
     st().addCoRecord({ playerId: 'p1', claimedRole: 'seer', day: 3 })
-    expect(undisclosedTrueSeerResults(st().game, 'p1')).toEqual([])
+    expect(undisclosedTrueResults(st().game, 'p1', 'seer')).toEqual([])
+  })
+
+  it('霊媒師CO中の真の霊媒師も、まだ公表していない正しい霊媒結果をまとめて記録する（騙りには出さない）', () => {
+    setupFox15()
+    const g = st().game
+    g.day = 3
+    g.nightRecords = [
+      { day: 1, medium: { day: 1, targetId: 'p9', result: 'not-wolf' } },
+      { day: 2, medium: { day: 2, targetId: 'p1', result: 'wolf' } },
+    ] as never
+    useGameStore.setState({ game: g })
+    expect(undisclosedTrueResults(st().game, 'p5', 'medium')).toEqual([])
+    st().addCoRecord({ playerId: 'p5', claimedRole: 'medium', day: 3 })
+    expect(undisclosedTrueResults(st().game, 'p5', 'medium').map((r) => [r.targetId, r.result])).toEqual([
+      ['p9', 'not-wolf'],
+      ['p1', 'wolf'],
+    ])
+    st().discloseTrueResults('p5', 'medium')
+    expect(st().game.resultClaims.filter((c) => c.speakerId === 'p5').map((c) => [c.kind, c.targetId, c.result, c.targetDay])).toEqual([
+      ['medium', 'p9', 'not-wolf', 1],
+      ['medium', 'p1', 'wolf', 2],
+    ])
+    expect(undisclosedTrueResults(st().game, 'p5', 'medium')).toEqual([])
+    // 狂人の霊媒師騙りには出さない
+    st().addCoRecord({ playerId: 'p7', claimedRole: 'medium', day: 3 })
+    expect(undisclosedTrueResults(st().game, 'p7', 'medium')).toEqual([])
+  })
+})
+
+describe('夜の死亡の表示', () => {
+  it('その夜に襲撃された人は、昼フェイズに戻るまで生存者として見せる', () => {
+    setupFox15()
+    const g = st().game
+    g.day = 2
+    g.phase = 'night'
+    g.players = g.players.map((p) =>
+      p.id === 'p9' ? { ...p, alive: false, death: { day: 2, phase: 'night', trueCause: 'wolf-attack', publicCause: '襲撃' } } : p,
+    )
+    const p9 = g.players.find((p) => p.id === 'p9')!
+    expect(isShownAlive(g, p9)).toBe(true)
+    expect(isShownAlive({ ...g, phase: 'day', day: 3 }, p9)).toBe(false)
+    // 前日までの処刑者は夜でも死亡として見せる
+    const executed = { ...p9, death: { day: 2, phase: 'vote' as const, trueCause: 'execution' as const, publicCause: '処刑' } }
+    expect(isShownAlive(g, executed)).toBe(false)
   })
 })
 
