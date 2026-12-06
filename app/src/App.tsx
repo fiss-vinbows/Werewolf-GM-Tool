@@ -38,6 +38,9 @@ function App() {
   const game = useGameStore((s) => s.game)
   const setPhase = useGameStore((s) => s.setPhase)
   const showVoiceLab = useUiStore((s) => s.showVoiceLab)
+  // 設定「投票ボード」：投票タブをデスクトップ版と同じ投票ボードにする（試用）。
+  const voteBoard = useUiStore((s) => s.voteBoardInBrowser)
+  const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
   const tabs = showVoiceLab ? [...TABS, { key: 'voice' as Tab, label: '音声（試作）' }] : TABS
 
   // その夜の死亡は、昼フェイズに戻るまで生存数から引かない（isShownAlive）。
@@ -94,8 +97,8 @@ function App() {
         {tab === 'roster' && <RosterScreen onApplied={() => setTab('players')} />}
         {tab === 'players' && <PlayersScreen onRegistered={() => setTab('day')} />}
         {tab === 'day' && <DayScreen onGoToVote={goToVote} claimMatrix />}
-        {tab === 'vote' && <VoteScreen onGoToNight={goToNight} />}
-        {tab === 'night' && <NightScreen onNextDay={() => setTab('day')} />}
+        {tab === 'vote' && <VoteScreen onGoToNight={goToNight} showBoard={voteBoard} />}
+        {tab === 'night' && <NightScreen onNextDay={() => setTab('day')} seatList={nightLikeDesktop} resultMatrix={nightLikeDesktop} />}
         {tab === 'history' && <HistoryScreen />}
         {tab === 'ailog' && <AiLogScreen />}
         {tab === 'save' && <SaveScreen />}

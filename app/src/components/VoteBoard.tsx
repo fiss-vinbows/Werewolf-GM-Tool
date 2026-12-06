@@ -1,13 +1,15 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { useGameStore } from '@app/store/gameStore'
-import { PlayerName } from '@app/components/PlayerName'
-import { QuickCoMenu } from '@app/components/QuickCoMenu'
-import { MediumResultMenu } from '@app/components/MediumResultMenu'
-import { canSpeak, isGivingLastWords } from '@app/domain/speech'
-import { ROLE_COLORS } from '@app/domain/roleColors'
-import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '@app/domain/types'
+import { useGameStore } from '../store/gameStore'
+import { PlayerName } from './PlayerName'
+import { QuickCoMenu } from './QuickCoMenu'
+import { MediumResultMenu } from './MediumResultMenu'
+import { canSpeak, isGivingLastWords } from '../domain/speech'
+import { ROLE_COLORS } from '../domain/roleColors'
+import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '../domain/types'
+import './VoteBoard.css'
 
-// 投票中の参加者欄：同じ名簿を左右に並べ、左の名簿の右側にある「投票」ボタンを、
+// 投票ボード（デスクトップ版の投票中の参加者欄。ブラウザ版でも設定「投票ボード」で投票タブに出せる）。
+// 同じ名簿を左右に並べ、左の名簿の右側にある「投票」ボタンを、
 // 右の名簿の投票先へドラッグして投票を記録する。
 //  ・投票済みの人のボタンをもう一度ドラッグすると、投票先を変えられる（投票の順番は最後になる）。
 //  ・右の名簿に並んだ投票者の名前を押すと、その票を取り消す。

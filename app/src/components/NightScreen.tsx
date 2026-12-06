@@ -5,17 +5,22 @@ import { formatWolfResult } from '../domain/resultLabel'
 import { RoleRoster } from './RoleRoster'
 import { HelpNote } from './HelpNote'
 import { NightResultMatrix } from './NightResultMatrix'
+import { SeatPlayerList, SeatViewControls, useSeatView } from './SeatPlayerList'
 
 // hideRoleRoster：デスクトップ版のように、実役職を別の場所（左の参加者欄）で見られるときは、ここの実役職一覧を出さない。
 // resultMatrix：予言・霊媒結果の履歴を、公表結果の履歴と同じ見た目の表（役職ごとの行×日ごとの列）にする（デスクトップ版）。
+// seatList：実役職一覧の代わりに、デスクトップ版の左の参加者欄と同じ1人1行の一覧を出す
+// （ブラウザ版の設定「夜の画面をデスクトップ版に合わせる」）。
 export function NightScreen({
   onNextDay,
   hideRoleRoster = false,
   resultMatrix = false,
+  seatList = false,
 }: {
   onNextDay?: () => void
   hideRoleRoster?: boolean
   resultMatrix?: boolean
+  seatList?: boolean
 }) {
   const game = useGameStore((s) => s.game)
   const setSeerAction = useGameStore((s) => s.setSeerAction)
@@ -193,11 +198,15 @@ export function NightScreen({
 
   return (
     <div className="screen">
-      {!hideRoleRoster && (
-        <section className="card">
-          <h2>実役職一覧</h2>
-          <RoleRoster />
-        </section>
+      {seatList ? (
+        <NightSeatList />
+      ) : (
+        !hideRoleRoster && (
+          <section className="card">
+            <h2>実役職一覧</h2>
+            <RoleRoster />
+          </section>
+        )
       )}
 
       <section className="card">
@@ -396,5 +405,18 @@ export function NightScreen({
         </div>
       </section>
     </div>
+  )
+}
+
+// ブラウザ版の夜の参加者一覧（設定「夜の画面をデスクトップ版に合わせる」）。デスクトップ版の左の参加者欄と同じ見た目。
+// 実役職の表示と並べ方は、昼のクイックCO表示・投票ボードと同じ設定を使う。
+function NightSeatList() {
+  const { players, roleTag } = useSeatView()
+  return (
+    <section className="card">
+      <h2>参加者</h2>
+      <SeatViewControls />
+      <SeatPlayerList players={players} showSeatNumbers renderLead={roleTag} />
+    </section>
   )
 }

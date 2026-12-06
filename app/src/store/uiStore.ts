@@ -30,6 +30,12 @@ type UiStore = {
   // ブラウザ版の昼画面で、デスクトップ版と同じクイックCO（名前を押したままフリック）を使うか。
   quickCoInBrowser: boolean
   setQuickCoInBrowser: (on: boolean) => void
+  // ブラウザ版の投票タブで、デスクトップ版と同じ投票ボード（名簿を左右に並べ、「投票」を投票先へドラッグ）を使うか。
+  voteBoardInBrowser: boolean
+  setVoteBoardInBrowser: (on: boolean) => void
+  // ブラウザ版の夜の画面を、デスクトップ版と同じ見た目（1人1行の参加者一覧・結果の表）にする（試用）。
+  nightLikeDesktopInBrowser: boolean
+  setNightLikeDesktopInBrowser: (on: boolean) => void
   // クイックCO表示（席順の一覧）での、実役職の表示と並べ方。
   coShowRoles: boolean
   setCoShowRoles: (on: boolean) => void
@@ -51,6 +57,10 @@ export const useUiStore = create<UiStore>()(
       setFlickCoLayout: (flickCoLayout) => set({ flickCoLayout }),
       quickCoInBrowser: false,
       setQuickCoInBrowser: (quickCoInBrowser) => set({ quickCoInBrowser }),
+      voteBoardInBrowser: false,
+      setVoteBoardInBrowser: (voteBoardInBrowser) => set({ voteBoardInBrowser }),
+      nightLikeDesktopInBrowser: false,
+      setNightLikeDesktopInBrowser: (nightLikeDesktopInBrowser) => set({ nightLikeDesktopInBrowser }),
       coShowRoles: true,
       setCoShowRoles: (coShowRoles) => set({ coShowRoles }),
       coSortMode: 'seat',

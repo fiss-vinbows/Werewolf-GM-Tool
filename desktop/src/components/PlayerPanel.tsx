@@ -1,14 +1,13 @@
 import { useGameStore } from '@app/store/gameStore'
-import { PlayerName } from '@app/components/PlayerName'
-import { SeerMarks } from '@app/components/SeerMarks'
 import { CoBoard } from '@app/components/CoBoard'
+import { SeatPlayerList } from '@app/components/SeatPlayerList'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type RoleKey } from '@app/domain/types'
 import { isShownAlive } from '@app/domain/visibility'
 import { comparePlayers, type PlayerSortMode } from '../playerOrder'
 import { useDesktopUiStore } from '../desktopUiStore'
 import { ToggleSwitch } from './ToggleSwitch'
-import { VoteBoard } from './VoteBoard'
+import { VoteBoard } from '@app/components/VoteBoard'
 
 const SORT_OPTIONS: { key: PlayerSortMode; label: string }[] = [
   { key: 'seat', label: '番号順' },
@@ -30,13 +29,8 @@ export function PlayerPanel() {
   const shownAlive = (p: Player) => isShownAlive(game, p)
   const alive = players.filter(shownAlive)
 
-  // 今日の最新の投票ラウンド（投票の途中経過を見るため）。
+  // 今日の最新の投票ラウンド（投票中は投票ボードに出す）。
   const todayRound = [...game.voteRounds].reverse().find((r) => r.day === game.day)
-  const voteOf = (p: Player) => todayRound?.votes.find((v) => v.voterId === p.id)
-
-  // その人の今有効なCO（いちばん新しいもの）。
-  const activeCo = (p: Player) =>
-    [...game.coRecords].reverse().find((c) => c.playerId === p.id && c.status === 'active')
 
   const aliveWolves = alive.filter((p) => p.actualRole === 'wolf').length
   // 昼（議論中）だけ、左の一覧でCO・結果を記録する。投票中のCOは投票画面で「何票目の後か」と一緒に記録する。
@@ -110,33 +104,7 @@ export function PlayerPanel() {
           renderLead={roleTag}
         />
       ) : (
-        <ol className="dt-player-list">
-          {players.map((p) => {
-            const co = activeCo(p)
-            const vote = voteOf(p)
-            const target = vote ? game.players.find((q) => q.id === vote.targetId) : undefined
-            return (
-              <li key={p.id} className={`dt-player${shownAlive(p) ? '' : ' dt-player-dead'}`}>
-                {ui.showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
-                <span className="dt-player-main">
-                  {roleTag(p)}
-                  <span className="dt-player-name">
-                    <PlayerName player={p} />
-                    <SeerMarks playerId={p.id} />
-                  </span>
-                  <span className="dt-player-tags">
-                    {co && (
-                      <span className="dt-tag dt-tag-co" style={{ borderColor: ROLE_COLORS[co.claimedRole] }} title="CO">
-                        {roleName(co.claimedRole)}CO
-                      </span>
-                    )}
-                    {target && <span className="dt-vote" title="今日の投票先">→ {target.displayName}</span>}
-                  </span>
-                </span>
-              </li>
-            )
-          })}
-        </ol>
+        <SeatPlayerList players={players} showSeatNumbers={ui.showSeatNumbers} renderLead={roleTag} />
       )}
     </aside>
   )

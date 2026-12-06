@@ -1,0 +1,82 @@
+/* 参加者を1人1行で並べた一覧（SeatPlayerList。デスクトップ版の左の参加者欄と、ブラウザ版の夜の画面で共通）。 */
+.dt-player-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dt-player-list .dt-player {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--name-bg);
+  border: 1px solid var(--name-border);
+}
+
+.dt-player-list .dt-player-dead {
+  opacity: 0.45;
+}
+
+.dt-player-list .dt-seat {
+  min-width: 1.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* 13〜15人が縦にスクロールせず収まるよう、名前と札を1行に並べる（収まらなければ折り返す）。 */
+.dt-player-list .dt-player-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.dt-player-list .dt-player-name {
+  font-weight: 600;
+}
+
+.dt-player-list .dt-player-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 0.75rem;
+}
+
+.dt-player-list .dt-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: white;
+}
+
+.dt-player-list .dt-tag-co {
+  background: transparent;
+  color: inherit;
+  border: 2px solid;
+}
+
+.dt-player-list .dt-vote {
+  opacity: 0.85;
+}
+
+/* 名前の左の実役職の札。幅を揃えて、名前の位置が縦に並ぶようにする。 */
+.dt-player-list .dt-role-tag {
+  flex: none;
+  min-width: 3.2em;
+  text-align: center;
+  font-size: 0.72rem;
+}
+
+.dt-player-list .dt-role-tag-empty {
+  color: inherit;
+  opacity: 0.4;
+  border: 1px dashed var(--btn-border);
+}

@@ -29,6 +29,10 @@ export function ConfigScreen({ hideFlickLayout = false }: { hideFlickLayout?: bo
   const showVoiceLab = useUiStore((s) => s.showVoiceLab)
   const setShowVoiceLab = useUiStore((s) => s.setShowVoiceLab)
   const quickCoInBrowser = useUiStore((s) => s.quickCoInBrowser)
+  const voteBoardInBrowser = useUiStore((s) => s.voteBoardInBrowser)
+  const setVoteBoardInBrowser = useUiStore((s) => s.setVoteBoardInBrowser)
+  const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
+  const setNightLikeDesktop = useUiStore((s) => s.setNightLikeDesktopInBrowser)
   const setQuickCoInBrowser = useUiStore((s) => s.setQuickCoInBrowser)
   // window.confirm はインストール済みPWAの環境で動かないことがあるため、
   // 画面内の二段階確認（もう一度押すと実行）に置き換える。
@@ -138,6 +142,28 @@ export function ConfigScreen({ hideFlickLayout = false }: { hideFlickLayout?: bo
               <span className="toggle-slider" />
             </span>
             クイックCO
+          </span>
+        </label>
+        <label className="row" style={{ alignItems: 'center' }}>
+          <span>投票タブをデスクトップ版の投票ボードにする（試用：「投票」を右の名簿の投票先へドラッグ。遺言もボードで記録）</span>
+          <span className="toggle-with-labels">
+            従来
+            <span className="toggle-switch">
+              <input type="checkbox" checked={voteBoardInBrowser} onChange={(e) => setVoteBoardInBrowser(e.target.checked)} />
+              <span className="toggle-slider" />
+            </span>
+            投票ボード
+          </span>
+        </label>
+        <label className="row" style={{ alignItems: 'center' }}>
+          <span>夜の画面をデスクトップ版に合わせる（試用：1人1行の参加者一覧と、予言・霊媒結果の表）</span>
+          <span className="toggle-with-labels">
+            従来
+            <span className="toggle-switch">
+              <input type="checkbox" checked={nightLikeDesktop} onChange={(e) => setNightLikeDesktop(e.target.checked)} />
+              <span className="toggle-slider" />
+            </span>
+            デスクトップ版
           </span>
         </label>
         <label className="row" style={{ alignItems: 'center' }}>

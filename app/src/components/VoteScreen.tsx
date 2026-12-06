@@ -9,6 +9,8 @@ import { formatWolfResult } from '../domain/resultLabel'
 import { startDragAutoScroll } from './dragAutoScroll'
 import { HelpNote } from './HelpNote'
 import { AiCoNotice } from './AiCoNotice'
+import { VoteBoard } from './VoteBoard'
+import { SeatViewControls, useSeatView } from './SeatPlayerList'
 
 const ROLE_ORDER: RoleKey[] = ['wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager']
 
@@ -18,7 +20,18 @@ function roleColorOf(p: Player): string {
 
 // hideVoteColumns：デスクトップ版のように、最新の投票の「未投票・投票先」の欄と投票中の結果の開示を
 // 別の場所（左の参加者欄）に出しているときに、ここでは出さない（重複をなくす）。確定済みの前のラウンドの欄はそのまま出す。
-export function VoteScreen({ onGoToNight, hideVoteColumns = false }: { onGoToNight?: () => void; hideVoteColumns?: boolean }) {
+// showBoard：ブラウザ版で設定「投票ボード」をオンにしたとき。この画面の上にデスクトップ版と同じ投票ボードを出し、
+// 投票の欄・結果の開示・遺言の欄は hideVoteColumns と同じく出さない（投票・CO・結果・推奨襲撃先はボードで記録する）。
+export function VoteScreen({
+  onGoToNight,
+  hideVoteColumns: hideColumnsProp = false,
+  showBoard = false,
+}: {
+  onGoToNight?: () => void
+  hideVoteColumns?: boolean
+  showBoard?: boolean
+}) {
+  const hideVoteColumns = hideColumnsProp || showBoard
   const game = useGameStore((s) => s.game)
   const startVoteRound = useGameStore((s) => s.startVoteRound)
 
@@ -48,6 +61,7 @@ export function VoteScreen({ onGoToNight, hideVoteColumns = false }: { onGoToNig
   return (
     <div className="screen">
       <AiCoNotice context="vote" />
+      {showBoard && rounds.length > 0 && <BrowserVoteBoard round={rounds[rounds.length - 1]} />}
       {rounds.map((round, i) =>
         // 投票の欄を別の場所に出しているとき（デスクトップ版）は、確定済みのラウンドの欄は出さない
         // （結果は記録と遺言の欄で分かる）。まだ確定していないラウンドは、AIの投票と確定の操作だけの小さい欄にする。
@@ -415,6 +429,18 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
       {round.resolved && (
         <p>結果: {round.executedId ? game.players.find((p) => p.id === round.executedId)?.displayName + ' 処刑' : '処刑者なし'}</p>
       )}
+    </section>
+  )
+}
+
+// ブラウザ版の投票ボード（設定「投票ボード」）。実役職の表示と並べ方は、昼のクイックCO表示と同じ設定を使う。
+function BrowserVoteBoard({ round }: { round: VoteRound }) {
+  // 実役職の表示・並べ方は、昼のクイックCO表示・夜の一覧と同じ設定を使う。
+  const { showRoles, players, roleTag } = useSeatView()
+  return (
+    <section className="card">
+      <SeatViewControls />
+      <VoteBoard round={round} players={players} showSeatNumbers hideTrueRoles={!showRoles} renderLead={roleTag} />
     </section>
   )
 }
