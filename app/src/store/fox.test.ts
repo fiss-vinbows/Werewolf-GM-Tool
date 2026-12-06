@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { computeWinner, useGameStore } from './gameStore'
 import { createInitialGameState } from '../domain/factory'
 import { roleCountsFor, roleLayoutRowsFor, type Player, type RoleKey } from '../domain/types'
-import { pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
+import { claimResultsFor, pendingAiResultNotices, undisclosedTrueSeerResults } from '../domain/ai/coPlan'
 import { validateRoleAssignment } from '../domain/roleValidation'
 
 // 15人村（妖狐）：p1〜p3 人狼、p4 予言者、p5 霊媒師、p6 狩人、p7 狂人、p8 妖狐、p9〜p15 村人
@@ -267,6 +267,28 @@ describe('AI予言者CO時の結果開示', () => {
     expect(new Set(claims.map((c) => c.targetId)).size).toBe(3)
     expect(claims.some((c) => c.targetId === 'p1')).toBe(false)
     expect(claims.every((c) => c.kind === 'seer')).toBe(true)
+  })
+
+  it('騙りの予言者：初日の結果はかならず白、人狼は仲間に黒を出さない（多数のゲームIDで確認）', () => {
+    for (let k = 0; k < 200; k++) {
+      setupFox15()
+      const g = st().game
+      g.day = 4
+      g.meta.gameId = `fake-${k}`
+      useGameStore.setState({ game: g })
+      for (const fakeId of ['p1', 'p7']) {
+        const me = g.players.find((p) => p.id === fakeId)!
+        const results = claimResultsFor(st().game, fakeId, 'seer')
+        expect(results.length).toBeGreaterThan(1)
+        expect(results[0].result).toBe('not-wolf')
+        if (me.actualRole === 'wolf') {
+          for (const r of results) {
+            const t = g.players.find((p) => p.id === r.targetId)!
+            if (t.actualRole === 'wolf') expect(r.result).toBe('not-wolf')
+          }
+        }
+      }
+    }
   })
 
   it('真の霊媒師：確定済みの霊媒結果を、騙りの霊媒師：処刑者への適当な結果を出す', () => {

@@ -232,7 +232,8 @@ export type DisclosedResult = { targetId: PlayerId; result: 'wolf' | 'not-wolf' 
 //    他の人の狩人COへの対抗COでも回避COでも、COしたときにまとめて公表する。騙りの狩人COでは何も開示しない。
 //  ・真の予言者：初日白＋翌日以降に確定した各夜の結果。真の霊媒師：確定済みの各霊媒結果。
 //  ・騙り（人狼・狂人）：同じ件数だけ、ゲームIDとAIから決まる擬似乱数で作った適当な結果。
-//    人狼は仲間に白を出すとは限らず、村側に黒を出すこともある。狂人は誰が人狼か知らないので完全に当て推量。
+//    予言者騙りの1件目は初日白なのでかならず白（黒は破綻）。人狼は仲間に黒を出さない（白は出すことがある）。
+//    村側に黒を出すこともある。狂人は誰が人狼か知らないので当て推量（初日白以外）。
 export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole: RoleKey): DisclosedResult[] {
   const me = game.players.find((x) => x.id === playerId)
   const nights = [...game.nightRecords].filter((n) => n.day < game.day).sort((a, b) => a.day - b.day)
@@ -258,11 +259,13 @@ export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole
   if (me.actualRole !== 'wolf' && me.actualRole !== 'madman') return []
 
   // 騙り：結果の色を決める。
+  //  ・人狼は仲間に黒を出さない（相当なレアケースでしか行わないため、現状は出さない。2026-12-06）。
+  //  ・初日の結果は初日白（ルール上かならず白）なので、ここでは決めずに呼び出し側で白にする。
   const colorOf = (targetId: PlayerId, salt: string): 'wolf' | 'not-wolf' => {
     const target = game.players.find((x) => x.id === targetId)
     const r = roll(game, playerId, `fakeColor|${salt}`)
     if (me.actualRole === 'madman') return r < 0.3 ? 'wolf' : 'not-wolf'
-    return target?.actualRole === 'wolf' ? (r < 0.25 ? 'wolf' : 'not-wolf') : r < 0.3 ? 'wolf' : 'not-wolf'
+    return target?.actualRole === 'wolf' ? 'not-wolf' : r < 0.3 ? 'wolf' : 'not-wolf'
   }
 
   const list: DisclosedResult[] = []
@@ -279,7 +282,8 @@ export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole
       const target = cands[0]
       if (!target) break
       used.add(target.id)
-      list.push({ targetId: target.id, result: colorOf(target.id, `seer|${i}|${target.id}`) })
+      // 1件目は初日白（ルール上かならず白。黒を出すと破綻になる）。2件目以降は夜の結果として色を決める。
+      list.push({ targetId: target.id, result: i === 0 ? 'not-wolf' : colorOf(target.id, `seer|${i}|${target.id}`) })
     }
   } else {
     // 霊媒師：確定済みの日の処刑者について結果を出す。
