@@ -132,3 +132,45 @@ describe('夜の行動の推理（night-rule-4）', () => {
     expect(new Set(picks).size).toBeGreaterThan(3)
   })
 })
+
+describe('狩人AI：予言者COが3人以上で2人以上処刑された後の確定霊媒師（2026-12-06）', () => {
+  function execute(g: GameState, id: PlayerId, day: number) {
+    g.players = g.players.map((p) => (p.id === id ? { ...p, alive: false, death: { day, phase: 'vote', trueCause: 'execution', publicCause: '処刑' } } : p))
+  }
+  function threeSeers(executed: number): GameState {
+    const g = setup('p7', 2)
+    co(g, 'p5', 'seer') // 本物
+    co(g, 'p4', 'seer') // 狂人の騙り
+    co(g, 'p1', 'seer') // 人狼の騙り
+    co(g, 'p6', 'medium') // 初日からの単独CO（確定霊媒師）
+    if (executed >= 1) execute(g, 'p4', 1)
+    if (executed >= 2) execute(g, 'p1', 2)
+    return g
+  }
+  const mediumShare = (g: GameState) =>
+    rngs.map((rng) => decideGuardTarget(buildAiView(g, 'p7'), null, rng)).filter((d) => d.mode === 'medium' && d.targetId === 'p6').length
+
+  it('2人処刑された後は、確定霊媒師の区分を重く選ぶ', () => {
+    const before = mediumShare(threeSeers(1))
+    const after = mediumShare(threeSeers(2))
+    // 予言者・霊媒師・その他の3区分：等確率なら約1/3、霊媒師を3倍にすると3/5。
+    expect(before).toBe(7)
+    expect(after).toBe(12)
+    const d = decideGuardTarget(buildAiView(threeSeers(2), 'p7'), null, () => 0.5)
+    expect(d.reasons.some((r) => r.includes('確定霊媒師の区分を3倍'))).toBe(true)
+  })
+
+  it('霊媒師に対抗がいる（確定していない）ときは重くしない', () => {
+    const g = threeSeers(2)
+    co(g, 'p9', 'medium')
+    const d = decideGuardTarget(buildAiView(g, 'p7'), null, () => 0.5)
+    expect(d.reasons.some((r) => r.includes('等確率'))).toBe(true)
+  })
+
+  it('倍率1の設定では等確率のまま', () => {
+    const g = threeSeers(2)
+    const params = { ...DEFAULT_AI_PARAMS, confirmedMediumGuardWeight: 1 }
+    const n = rngs.map((rng) => decideGuardTarget(buildAiView(g, 'p7'), null, rng, params)).filter((d) => d.mode === 'medium').length
+    expect(n).toBe(7)
+  })
+})

@@ -332,6 +332,21 @@ export type GameState = {
   history: HistoryEntry[]
   // AIの夜行動の判断記録（5-2）。旧データには存在しないため省略可能。
   aiNightDecisions?: AiNightDecision[]
+  // 遺言で人狼・狂人をCOした人が、まだ分かっていない仲間へ勧めた襲撃先（2026-12-06）。旧データには存在しない。
+  attackSuggestions?: AttackSuggestion[]
+}
+
+// 遺言での推奨襲撃先。その日の夜の画面で、人狼の襲撃の参考として表示する。
+export type AttackSuggestion = {
+  id: string
+  eventOrder: number
+  // 遺言を言った日（処刑された日）。その日の夜に表示する。
+  day: number
+  speakerId: PlayerId
+  // 遺言の時点でCOしていた役職（人狼か狂人）。
+  claimedRole: 'wolf' | 'madman'
+  targetId: PlayerId
+  recordedAt: string
 }
 
 export type AiNightActionKind = 'seer' | 'guard' | 'wolf'

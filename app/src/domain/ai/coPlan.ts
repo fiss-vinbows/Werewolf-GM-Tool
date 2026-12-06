@@ -224,16 +224,25 @@ function propose(game: GameState, aiId: PlayerId, role: RoleKey): Candidate | nu
   return null
 }
 
-export type DisclosedResult = { targetId: PlayerId; result: 'wolf' | 'not-wolf' }
+// 予言・霊媒は白（not-wolf）／黒（wolf）、狩人は護衛した（guarded、○）／護衛に成功した（guard-success、G）。
+export type DisclosedResult = { targetId: PlayerId; result: 'wolf' | 'not-wolf' | 'guarded' | 'guard-success' }
 
-// AIが予言者・霊媒師としてCOするときに開示する結果の一覧（順番どおり）。
+// AIが予言者・霊媒師・狩人としてCOするときに開示する結果の一覧（順番どおり）。
+//  ・真の狩人：初日の夜からの護衛先をすべて（護衛に成功した夜はG、それ以外は○）（2026-12-06）。
+//    他の人の狩人COへの対抗COでも回避COでも、COしたときにまとめて公表する。騙りの狩人COでは何も開示しない。
 //  ・真の予言者：初日白＋翌日以降に確定した各夜の結果。真の霊媒師：確定済みの各霊媒結果。
 //  ・騙り（人狼・狂人）：同じ件数だけ、ゲームIDとAIから決まる擬似乱数で作った適当な結果。
 //    人狼は仲間に白を出すとは限らず、村側に黒を出すこともある。狂人は誰が人狼か知らないので完全に当て推量。
 export function claimResultsFor(game: GameState, playerId: PlayerId, claimedRole: RoleKey): DisclosedResult[] {
   const me = game.players.find((x) => x.id === playerId)
-  if (!me || !me.actualRole || (claimedRole !== 'seer' && claimedRole !== 'medium')) return []
   const nights = [...game.nightRecords].filter((n) => n.day < game.day).sort((a, b) => a.day - b.day)
+  if (claimedRole === 'bodyguard') {
+    if (me?.actualRole !== 'bodyguard') return []
+    return nights
+      .filter((n) => n.bodyguard)
+      .map((n) => ({ targetId: n.bodyguard!.targetId, result: n.bodyguard!.success ? ('guard-success' as const) : ('guarded' as const) }))
+  }
+  if (!me || !me.actualRole || (claimedRole !== 'seer' && claimedRole !== 'medium')) return []
 
   // 真の役職：持っている結果をそのまま開示する。
   if (me.actualRole === claimedRole) {

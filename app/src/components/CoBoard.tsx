@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { QuickCoMenu } from './QuickCoMenu'
+import { MediumResultMenu } from './MediumResultMenu'
 import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
@@ -39,6 +40,10 @@ type CoBoardProps = {
   playerOrder?: (a: Player, b: Player) => number
   // クイックCOシステム：名前を押したままにするとフリック入力式のメニューが出て、方向へずらして離すとCOを記録する。
   flickCo?: boolean
+  // 名前の右にCOした役職を文字で出す（実役職を隠して色だけでは分かりにくいとき用）。
+  showCoLabel?: boolean
+  // 霊媒師COの人の白丸・黒丸は、ドラッグではなく押しっぱなしのメニューで処刑された人を選ぶ（対象が決まっているため）。
+  quickMedium?: boolean
 }
 
 // 役職ラベルをプレイヤーへドラッグしてCOを記録する。
@@ -51,6 +56,8 @@ export function CoBoard({
   showSeatNumbers = true,
   playerOrder,
   flickCo = false,
+  showCoLabel = false,
+  quickMedium = false,
 }: CoBoardProps = {}) {
   const game = useGameStore((s) => s.game)
   const addCoRecord = useGameStore((s) => s.addCoRecord)
@@ -66,6 +73,19 @@ export function CoBoard({
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
   const closeFlick = useCallback(() => setFlick(null), [])
+  const [mediumMenu, setMediumMenu] = useState<{ speakerId: PlayerId; result: 'wolf' | 'not-wolf'; x: number; y: number } | null>(null)
+  const closeMediumMenu = useCallback(() => setMediumMenu(null), [])
+
+  // 白丸・黒丸を押したとき：霊媒師で quickMedium なら処刑された人のメニュー、それ以外はドラッグを始める。
+  function pressJudgeDot(e: React.PointerEvent, speakerId: PlayerId, judgeKind: 'seer' | 'medium', result: 'wolf' | 'not-wolf') {
+    if (quickMedium && judgeKind === 'medium') {
+      e.preventDefault()
+      e.stopPropagation()
+      setMediumMenu({ speakerId, result, x: e.clientX, y: e.clientY })
+      return
+    }
+    startDrag(e, { kind: 'judge', speakerId, judgeKind, result }, result === 'wolf' ? '黒' : '白', result === 'wolf' ? '#1b1b1f' : '#f2efe6')
+  }
   const draggingRef = useRef<Dragging | null>(null)
 
   function roleName(role: RoleKey) {
@@ -165,8 +185,12 @@ export function CoBoard({
             <span
               className="judge-dot judge-dot-white"
               style={{ borderColor: ownRoleColor }}
-              title="白丸をドラッグして人狼ではないと判定（縁の色はこの人の真の役職）"
-              onPointerDown={(e) => startDrag(e, { kind: 'judge', speakerId: p.id, judgeKind: twoIconKind, result: 'not-wolf' }, '白', '#f2efe6')}
+              title={
+                quickMedium && twoIconKind === 'medium'
+                  ? '白丸を押したまま、処刑された人を選んで離すと人狼ではないと判定（縁の色はこの人の真の役職）'
+                  : '白丸をドラッグして人狼ではないと判定（縁の色はこの人の真の役職）'
+              }
+              onPointerDown={(e) => pressJudgeDot(e, p.id, twoIconKind, 'not-wolf')}
             />
           ) : oneIconKind && interactive ? (
             <span
@@ -181,7 +205,7 @@ export function CoBoard({
             <span className="judge-dot-placeholder" />
           )}
           <span
-            className={`player-name-label${activeCo ? ' co-outline' : ''}`}
+            className={`player-name-label${activeCo ? ' co-outline' : ''}${flickCo && (interactive || activeCo) ? ' quick-co-name' : ''}`}
             style={activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined}
             title={
               flickCo
@@ -224,14 +248,22 @@ export function CoBoard({
             <span
               className="judge-dot judge-dot-black"
               style={{ borderColor: ownRoleColor }}
-              title="黒丸をドラッグして人狼と判定（縁の色はこの人の真の役職）"
-              onPointerDown={(e) => startDrag(e, { kind: 'judge', speakerId: p.id, judgeKind: twoIconKind, result: 'wolf' }, '黒', '#1b1b1f')}
+              title={
+                quickMedium && twoIconKind === 'medium'
+                  ? '黒丸を押したまま、処刑された人を選んで離すと人狼と判定（縁の色はこの人の真の役職）'
+                  : '黒丸をドラッグして人狼と判定（縁の色はこの人の真の役職）'
+              }
+              onPointerDown={(e) => pressJudgeDot(e, p.id, twoIconKind, 'wolf')}
             />
           ) : (
             <span className="judge-dot-placeholder" />
           )}
+          {showCoLabel && activeCo && (
+            <span className="co-label" style={{ ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] }} title="今COしている役職">
+              {roleName(activeCo.claimedRole)}
+            </span>
+          )}
         </div>
-
 
         {judgments.length > 0 && (
           <div className="judge-history">
@@ -325,6 +357,15 @@ export function CoBoard({
         </div>
       )}
 
+      {mediumMenu && (
+        <MediumResultMenu
+          speakerId={mediumMenu.speakerId}
+          result={mediumMenu.result}
+          x={mediumMenu.x}
+          y={mediumMenu.y}
+          onClose={closeMediumMenu}
+        />
+      )}
       {flick && <QuickCoMenu playerId={flick.playerId} x={flick.x} y={flick.y} onClose={closeFlick} />}
 
       {menu && (

@@ -831,6 +831,21 @@ button {
   padding: 0 4px;
   cursor: pointer;
 }
+/* クイックCO：名前を押したままにするとメニューが出るので、COしていない人の名前も指マークにする。 */
+.quick-co-name {
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+/* 名前の右に出す、今COしている役職（実役職を隠しても分かるように文字で出す）。 */
+.co-label {
+  font-size: 0.7rem;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--co-color);
+  color: inherit;
+  white-space: nowrap;
+}
 /* 名前と死亡情報が折り返さないようにする。 */
 .player-name-label,
 .target-name,
@@ -1051,4 +1066,122 @@ button {
 .flick-settings-dir {
   font-size: 0.7rem;
   opacity: 0.75;
+}
+/* 公表結果の履歴（結果を出した人ごと・1日目／2日目…の表）。 */
+.claim-matrix th,
+.claim-matrix td {
+  vertical-align: top;
+  white-space: nowrap;
+}
+.claim-matrix-speaker {
+  text-align: left;
+}
+.claim-matrix-speaker .co-label {
+  margin-left: 6px;
+}
+.claim-matrix-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.claim-matrix-cell.retracted {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.claim-matrix .claim-wolf {
+  color: #e74c3c;
+}
+.claim-matrix-retract {
+  padding: 0 6px;
+  font-size: 0.7rem;
+}
+
+/* 押しっぱなしの間だけ出る縦のメニュー（霊媒師の結果で処刑された人を選ぶ など）。 */
+.hold-menu {
+  position: fixed;
+  z-index: 1000;
+  background: var(--bg);
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  padding: 4px;
+  user-select: none;
+  touch-action: none;
+}
+.hold-menu-title {
+  font-size: 0.75rem;
+  opacity: 0.75;
+  padding: 4px 8px;
+}
+.hold-menu-item {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.hold-menu-item.hover {
+  background: #6a5acd;
+  color: white;
+}
+.hold-menu-item.disabled {
+  opacity: 0.45;
+}
+.hold-menu-empty {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+/* 並べ替えられる欄：右上のつまみ（⠿）をドラッグする。差し込む位置は上下の線で示す。 */
+.sortable-section {
+  position: relative;
+  border-radius: 10px;
+}
+.sortable-handle {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 1;
+  padding: 0 6px;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  border-radius: 4px;
+  cursor: grab;
+  opacity: 0.55;
+  touch-action: none;
+  user-select: none;
+}
+.sortable-handle:hover {
+  opacity: 1;
+  background: rgba(106, 90, 205, 0.2);
+}
+.sortable-section.dragging {
+  opacity: 0.5;
+}
+.sortable-section.drop-before {
+  box-shadow: 0 -4px 0 #e0c040;
+}
+.sortable-section.drop-after {
+  box-shadow: 0 4px 0 #e0c040;
+}
+body.sorting-sections,
+body.sorting-sections * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* つまみと見出しが重ならないよう、見出しの右を空ける。 */
+.sortable-section > .card > h2 {
+  padding-right: 32px;
+}
+
+/* 夜の画面：遺言での推奨襲撃先。 */
+.attack-suggestions {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 4px solid #c0392b;
+  background: rgba(192, 57, 43, 0.1);
+  border-radius: 4px;
+}
+.attack-suggestions ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
 }

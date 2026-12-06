@@ -3,8 +3,10 @@ import { useGameStore } from '../store/gameStore'
 import type { AiNightActionKind, PlayerId } from '../domain/types'
 import { formatWolfResult } from '../domain/resultLabel'
 import { RoleRoster } from './RoleRoster'
+import { HelpNote } from './HelpNote'
 
-export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
+// hideRoleRoster：デスクトップ版のように、実役職を別の場所（左の参加者欄）で見られるときは、ここの実役職一覧を出さない。
+export function NightScreen({ onNextDay, hideRoleRoster = false }: { onNextDay?: () => void; hideRoleRoster?: boolean }) {
   const game = useGameStore((s) => s.game)
   const setSeerAction = useGameStore((s) => s.setSeerAction)
   const skipSeerAction = useGameStore((s) => s.skipSeerAction)
@@ -142,6 +144,8 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
   const roleName = (r: string) => game.meta.roleNames[r as keyof typeof game.meta.roleNames] ?? r
   const roleOf = (id: string) => game.players.find((p) => p.id === id)?.actualRole
   const nameOf = (id: string) => game.players.find((p) => p.id === id)?.displayName ?? id
+  // 今日の遺言で記録された推奨襲撃先。
+  const attackSuggestions = (game.attackSuggestions ?? []).filter((a) => a.day === game.day).sort((a, b) => a.eventOrder - b.eventOrder)
   const resultText = (r: 'wolf' | 'not-wolf') => formatWolfResult(r, game.meta.resultLabelStyle)
 
   // 予言者は同じ人を2回見ることはほとんどないため、既に分かっている対象は
@@ -179,10 +183,12 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
 
   return (
     <div className="screen">
-      <section className="card">
-        <h2>実役職一覧</h2>
-        <RoleRoster />
-      </section>
+      {!hideRoleRoster && (
+        <section className="card">
+          <h2>実役職一覧</h2>
+          <RoleRoster />
+        </section>
+      )}
 
       <section className="card">
         <h2>予言・霊媒結果の履歴</h2>
@@ -239,12 +245,28 @@ export function NightScreen({ onNextDay }: { onNextDay?: () => void }) {
             入力ミスを1つ戻す
           </button>
         </div>
-        <p className="hint">
+        {/* 説明は折りたためる（開いた・閉じたは覚えておく）。 */}
+        <HelpNote id="night-actions">
           処理順は固定です：{roleName('wolf')} → {roleName('seer')} → {roleName('medium')} → {roleName('bodyguard')}。
           前の役職の処理が終わるまで、次の役職は入力できません（狩人の護衛成否は人狼の襲撃先が決まって初めて判定できるため）。
           予言・霊媒の判定結果、護衛・襲撃の成否はGMが選ばず、真の役職・襲撃先からシステムが自動判定します。霊媒は対象が自動で決まるため入力自体が不要です。
           「入力ミスを1つ戻す」は、自動で記録された霊媒・スキップを飛ばして、GMが入力した1つ前の手順（{roleName('bodyguard')}→{roleName('seer')}→{roleName('wolf')}の襲撃）まで戻します。
-        </p>
+        </HelpNote>
+
+        {/* 遺言で人狼・狂人COした人が勧めた襲撃先（その日の処刑者の遺言で記録したもの）。襲撃先を決める参考に出す。 */}
+        {attackSuggestions.length > 0 && (
+          <div className="attack-suggestions">
+            <b>遺言での推奨襲撃先</b>
+            <ul>
+              {attackSuggestions.map((a) => (
+                <li key={a.id}>
+                  {nameOf(a.speakerId)}（{roleName(a.claimedRole)}CO）→ <b>{nameOf(a.targetId)}</b>
+                  {!game.players.find((p) => p.id === a.targetId)?.alive && '（死亡）'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="row night-step">
           <b>1. {roleName('wolf')}の襲撃</b>

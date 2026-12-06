@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useGameStore } from '@app/store/gameStore'
 import { PlayerName } from '@app/components/PlayerName'
 import { QuickCoMenu } from '@app/components/QuickCoMenu'
+import { MediumResultMenu } from '@app/components/MediumResultMenu'
 import { canSpeak } from '@app/domain/speech'
 import { ROLE_COLORS } from '@app/domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '@app/domain/types'
@@ -53,6 +54,9 @@ export function VoteBoard({
   // 結果の開示のドラッグ中の丸と、指・マウスの下の相手の行。
   const [judge, setJudge] = useState<JudgeDrag | null>(null)
   const [hoverJudge, setHoverJudge] = useState<PlayerId | null>(null)
+  // 霊媒師の白丸・黒丸を押しっぱなしにしたときの、処刑された人のメニュー。
+  const [mediumMenu, setMediumMenu] = useState<{ speakerId: PlayerId; result: 'wolf' | 'not-wolf'; x: number; y: number } | null>(null)
+  const closeMediumMenu = useCallback(() => setMediumMenu(null), [])
 
   const alive = players.filter((p) => p.alive)
   const isTarget = (id: PlayerId) => (round.kind === 'normal' ? alive.some((p) => p.id === id) : round.candidateIds.includes(id))
@@ -135,6 +139,11 @@ export function VoteBoard({
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
+    // 霊媒の対象は処刑された人に決まっているので、ドラッグではなく押しっぱなしのメニューで選ぶ。
+    if (kind === 'medium' && (result === 'wolf' || result === 'not-wolf')) {
+      setMediumMenu({ speakerId, result, x: e.clientX, y: e.clientY })
+      return
+    }
     setJudge({ speakerId, kind, result, label, color, x: e.clientX, y: e.clientY })
     const move = (ev: PointerEvent) => {
       setJudge((j) => (j ? { ...j, x: ev.clientX, y: ev.clientY } : j))
@@ -173,7 +182,7 @@ export function VoteBoard({
           <span
             className="judge-dot judge-dot-white dt-judge-dot"
             style={{ borderColor: own }}
-            title={`白丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼ではない）を開示（縁の色はこの人の真の役職）`}
+            title={kind === 'medium' ? '白丸を押したまま、処刑された人を選んで離すと霊媒の結果（人狼ではない）を開示' : `白丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼ではない）を開示（縁の色はこの人の真の役職）`}
             onPointerDown={(e) => startJudgeDrag(e, p.id, kind, 'not-wolf', '白', '#f2efe6')}
           />
         ),
@@ -181,7 +190,7 @@ export function VoteBoard({
           <span
             className="judge-dot judge-dot-black dt-judge-dot"
             style={{ borderColor: own }}
-            title={`黒丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼）を開示（縁の色はこの人の真の役職）`}
+            title={kind === 'medium' ? '黒丸を押したまま、処刑された人を選んで離すと霊媒の結果（人狼）を開示' : `黒丸を相手の行へドラッグして、${roleName(kind)}の結果（人狼）を開示（縁の色はこの人の真の役職）`}
             onPointerDown={(e) => startJudgeDrag(e, p.id, kind, 'wolf', '黒', '#1b1b1f')}
           />
         ),
@@ -240,6 +249,16 @@ export function VoteBoard({
         })}
       </span>
     )
+  }
+
+  // 名前の右に出す、今COしている役職（実役職を隠しても分かるように文字で出す）。
+  const coLabel = (p: Player) => {
+    const co = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
+    return co ? (
+      <span className="co-label" style={{ ['--co-color' as string]: ROLE_COLORS[co.claimedRole] }} title="今COしている役職">
+        {roleName(co.claimedRole)}
+      </span>
+    ) : null
   }
 
   // 名前を押したら、クイックCOのメニューを出す。話せない人（遺言中でない死亡者）でも、COがあれば誤記取消のために出す。
@@ -330,6 +349,7 @@ export function VoteBoard({
                   <span className="dt-player-name" {...quickCoProps(p)}>
                     <PlayerName player={p} />
                   </span>
+                  {coLabel(p)}
                   {receivedJudgments(p)}
                   {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}
                 </div>
@@ -370,6 +390,15 @@ export function VoteBoard({
             ? `未投票 ${unvotedCount}人　「投票」を右の名簿の投票先へドラッグ。投票者の名前を押すと取り消し。`
             : '全員の投票が済みました。中央の「この結果で確定」で確定します。'}
       </p>
+      {mediumMenu && (
+        <MediumResultMenu
+          speakerId={mediumMenu.speakerId}
+          result={mediumMenu.result}
+          x={mediumMenu.x}
+          y={mediumMenu.y}
+          onClose={closeMediumMenu}
+        />
+      )}
       {flick && <QuickCoMenu playerId={flick.playerId} x={flick.x} y={flick.y} duringVote onClose={closeFlick} />}
       {judge && (
         <div className="co-chip chip-ghost" style={{ left: judge.x, top: judge.y, background: judge.color, color: judge.label === '白' ? '#1b1b1f' : undefined }}>

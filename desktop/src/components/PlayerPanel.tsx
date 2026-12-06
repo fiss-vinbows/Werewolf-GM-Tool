@@ -93,6 +93,8 @@ export function PlayerPanel() {
           playerOrder={compare}
           showSeatNumbers={ui.showSeatNumbers}
           flickCo
+          showCoLabel
+          quickMedium
           hideTrueRoles={hideRoles}
           renderLead={roleTag}
         />

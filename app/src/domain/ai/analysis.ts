@@ -23,7 +23,7 @@ export function activeClaimants(view: AiView, role: RoleKey): PlayerId[] {
 }
 
 // 撤回・変更済みを含め、一度でもその役職をCOした人（対抗の有無の判定用）。
-function everClaimants(view: AiView, role: RoleKey): PlayerId[] {
+export function everClaimants(view: AiView, role: RoleKey): PlayerId[] {
   return unique(view.coRecords.filter((c) => c.claimedRole === role).map((c) => c.playerId))
 }
 

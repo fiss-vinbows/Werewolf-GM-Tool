@@ -436,8 +436,64 @@ function LastWordsPanel() {
           <JudgeAnnounce speakerId={executed.id} judgeKind={judgeKind} />
         </div>
       )}
+
+      {(coRole === 'wolf' || coRole === 'madman') && (
+        <div style={{ marginTop: 12 }}>
+          <h3>推奨襲撃先</h3>
+          <AttackSuggestionInput speakerId={executed.id} />
+        </div>
+      )}
       <p className="hint">夜フェイズへ進むと、遺言は記録できなくなります。結果の訂正は「昼・CO」タブの公表結果の履歴から行えます。</p>
     </section>
+  )
+}
+
+// 遺言で人狼・狂人をCOした人が、まだ分かっていない仲間へ勧めた襲撃先を記録する（2026-12-06）。
+// 記録した推奨は、その日の夜の画面（人狼の襲撃の欄）に表示する。
+function AttackSuggestionInput({ speakerId }: { speakerId: PlayerId }) {
+  const game = useGameStore((s) => s.game)
+  const addAttackSuggestion = useGameStore((s) => s.addAttackSuggestion)
+  const removeAttackSuggestion = useGameStore((s) => s.removeAttackSuggestion)
+  const [targetId, setTargetId] = useState('')
+  const recorded = (game.attackSuggestions ?? []).filter((a) => a.speakerId === speakerId && a.day === game.day)
+  const targets = game.players.filter((p) => p.alive && p.id !== speakerId && !recorded.some((a) => a.targetId === p.id))
+  const nameOf = (id: PlayerId) => game.players.find((p) => p.id === id)?.displayName ?? '？'
+
+  return (
+    <>
+      <p className="hint">遺言で仲間に襲撃先を勧めたときに記録します。夜の画面の「人狼の襲撃」に表示されます（複数記録できます）。</p>
+      <div className="row">
+        <select value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ width: 180 }} aria-label="推奨襲撃先">
+          <option value="">襲撃先を選ぶ</option>
+          {targets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.displayName}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={!targetId}
+          onClick={() => {
+            addAttackSuggestion(speakerId, targetId)
+            setTargetId('')
+          }}
+        >
+          推奨襲撃先として記録
+        </button>
+      </div>
+      {recorded.length > 0 && (
+        <ul>
+          {recorded.map((a) => (
+            <li key={a.id}>
+              {nameOf(a.targetId)}{' '}
+              <button onClick={() => removeAttackSuggestion(a.id)} title="入力ミスの取り消し">
+                取消
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 

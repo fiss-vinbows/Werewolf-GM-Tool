@@ -70,6 +70,16 @@ export function buildTimeline(game: GameState): TimelineEntry[] {
     entries.push({ day: round.day, order: after + 0.5, kind: 'vote', text })
   }
 
+  // 遺言での推奨襲撃先（人狼・狂人COした処刑者が仲間へ勧めた襲撃先）。
+  for (const a of game.attackSuggestions ?? []) {
+    entries.push({
+      day: a.day,
+      order: a.eventOrder,
+      kind: 'result',
+      text: `${name(a.speakerId)}（${roleName(a.claimedRole)}CO）の遺言：推奨襲撃先は${name(a.targetId)}`,
+    })
+  }
+
   for (const n of game.nightRecords) {
     const parts: string[] = []
     if (n.wolf) parts.push(`襲撃：${name(n.wolf.targetId)}${n.wolf.success ? '' : '（失敗）'}`)

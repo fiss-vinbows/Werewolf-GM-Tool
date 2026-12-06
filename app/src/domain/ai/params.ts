@@ -23,6 +23,9 @@ export type AiParams = {
   // 2026-10-18：推理する村人に対しては、襲撃された人が本物と確定して結果を信用されるため逆効果だった
   // （全員AIで村人陣営の勝率 84.4％→91.6％）。暫定で使わない。
   attackLikelyTrue: boolean
+  // 狩人AIの区分抽選で、予言者COが3人以上出ていて、そのうち2人以上が処刑された後は、
+  // 確定霊媒師（初日からの単独CO）の区分の重みをこの倍率にする（2026-12-06。1なら等確率のまま）。
+  confirmedMediumGuardWeight: number
 }
 
 // 2026-10-09：全員AIのシミュレーション（src/sim）の結果から、通常投票の人狼への点を＋20→＋40、
@@ -43,6 +46,7 @@ export const DEFAULT_AI_PARAMS: AiParams = {
   pickSharpness: 6,
   votedBonus: 1.5,
   attackLikelyTrue: false,
+  confirmedMediumGuardWeight: 3,
 }
 
 // 推理を使わない従来の判断（比較用）。

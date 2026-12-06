@@ -6,13 +6,14 @@ import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
 import { claimResultsFor, pendingAiResultNotices } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
-import { canSpeak } from '../domain/speech'
+import { canSpeak, isGivingLastWords } from '../domain/speech'
 import { AI_VOTE_POLICY_VERSION, centralVoteOrder, decideVote } from '../domain/ai/vote'
 import { AI_NIGHT_POLICY_VERSION, decideGuardTarget, decideSeerTarget, decideWolfAttack } from '../domain/ai/night'
 import type {
   AiNightActionKind,
   AiNightDecision,
   AiVoteDecision,
+  AttackSuggestion,
   CoRecord,
   CoStatus,
   GamePhase,
@@ -216,6 +217,10 @@ type GameStore = {
     result: 'wolf' | 'not-wolf' | 'guarded' | 'guard-success'
   }) => void
   retractResultClaim: (id: string) => void
+  // 遺言で人狼・狂人COした人の推奨襲撃先を記録する（遺言中で、人狼・狂人をCOしているときだけ）。同じ相手は重ねない。
+  addAttackSuggestion: (speakerId: PlayerId, targetId: PlayerId) => void
+  // 推奨襲撃先の記録を消す（入力ミスの取り消し）。
+  removeAttackSuggestion: (id: string) => void
   eraseResultClaim: (id: string) => void
   // 予言者・霊媒師・狩人COのアイコンドラッグ操作から呼ぶ。対象日は色を付けた（主張した）順番で数える。
   addJudgmentByDrag: (
@@ -529,13 +534,15 @@ export const useGameStore = create<GameStore>()(
           }
           g.coRecords.push(record)
           g.eventCounter += 1
-          if (discloseResults && (claimedRole === 'seer' || claimedRole === 'medium')) {
+          if (discloseResults && (claimedRole === 'seer' || claimedRole === 'medium' || claimedRole === 'bodyguard')) {
+            // 狩人の護衛先は公表結果の種類 'guard' として残す（4-3）。
+            const kind: ResultClaimKind = claimedRole === 'bodyguard' ? 'guard' : claimedRole
             claimResultsFor(g, playerId, claimedRole).forEach((r, i) => {
               g.resultClaims.push({
                 id: newEventId('claim'),
                 eventOrder: nextEventOrder(g),
                 coId: record.id,
-                kind: claimedRole,
+                kind,
                 speakerId: playerId,
                 targetId: r.targetId,
                 targetDay: i + 1,
@@ -656,6 +663,36 @@ export const useGameStore = create<GameStore>()(
             },
           }
         })
+      },
+
+      addAttackSuggestion: (speakerId, targetId) => {
+        const s = get().game
+        const co = s.coRecords.find((c) => c.playerId === speakerId && c.status === 'active')
+        if (!co || (co.claimedRole !== 'wolf' && co.claimedRole !== 'madman')) return
+        if (!isGivingLastWords(s, speakerId) || speakerId === targetId) return
+        if (!s.players.find((p) => p.id === targetId)?.alive) return
+        if (s.attackSuggestions?.some((a) => a.speakerId === speakerId && a.targetId === targetId && a.day === s.day)) return
+        get().pushHistory('推奨襲撃先の記録')
+        set((s2) => {
+          const g = cloneState(s2.game)
+          const suggestion: AttackSuggestion = {
+            id: newEventId('suggest'),
+            eventOrder: nextEventOrder(g),
+            day: g.day,
+            speakerId,
+            claimedRole: co.claimedRole as 'wolf' | 'madman',
+            targetId,
+            recordedAt: new Date().toISOString(),
+          }
+          g.attackSuggestions = [...(g.attackSuggestions ?? []), suggestion]
+          g.eventCounter += 1
+          return { game: g }
+        })
+      },
+
+      removeAttackSuggestion: (id) => {
+        get().pushHistory('推奨襲撃先の取り消し')
+        set((s) => ({ game: { ...s.game, attackSuggestions: (s.game.attackSuggestions ?? []).filter((a) => a.id !== id) } }))
       },
 
       eraseResultClaim: (id) => {

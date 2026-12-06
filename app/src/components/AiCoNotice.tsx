@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { DEFAULT_ROLE_NAMES } from '../domain/types'
 import { formatWolfResult } from '../domain/resultLabel'
-import { claimResultsFor, pendingAiCoProposals, pendingAiResultNotices, type AiCoContext, type AiCoKind } from '../domain/ai/coPlan'
+import { claimResultsFor, pendingAiCoProposals, pendingAiResultNotices, type AiCoContext, type AiCoKind, type DisclosedResult } from '../domain/ai/coPlan'
 
 const KIND_LABELS: Record<AiCoKind, string> = {
   normal: 'CO',
@@ -35,6 +35,9 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
   if (proposals.length === 0 && resultNotices.length === 0) return null
   const roleName = (r: keyof typeof DEFAULT_ROLE_NAMES) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const nameOf = (id: string) => game.players.find((p) => p.id === id)?.displayName
+  // 結果の書き方：予言・霊媒は白黒（設定の表記）、狩人の護衛先は ○（護衛）／G（護衛成功）。
+  const resultLabel = (r: DisclosedResult['result']) =>
+    r === 'guarded' ? '○（護衛）' : r === 'guard-success' ? 'G（護衛成功）' : formatWolfResult(r, game.meta.resultLabelStyle)
 
   return (
     <section className="card">
@@ -44,7 +47,7 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
           <span>
             <b>AI {nameOf(n.aiId)}</b>（{roleName(n.role)}CO済み）が結果を開示します。
             <div>
-              {n.results.map((r, i) => `${n.startIndex + i + 1}. ${nameOf(r.targetId)}＝${formatWolfResult(r.result, game.meta.resultLabelStyle)}`).join('　')}
+              {n.results.map((r, i) => `${n.startIndex + i + 1}. ${nameOf(r.targetId)}＝${resultLabel(r.result)}`).join('　')}
             </div>
           </span>
           <button onClick={() => discloseAiResults(n.aiId)}>発言（結果を記録）</button>
@@ -53,6 +56,7 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
       {proposals.map((c) => {
         const ai = game.players.find((p) => p.id === c.aiId)
         // 予言者・霊媒師のCOでは、結果をすべて開示する（騙りは適当な結果）。
+        // 真の狩人のCOでは、初日の夜からの護衛先をすべて公表する（何日目の夜か付き）。
         const results = claimResultsFor(game, c.aiId, c.role)
         return (
           <div className="row" key={c.aiId}>
@@ -60,9 +64,9 @@ export function AiCoNotice({ context }: { context: AiCoContext }) {
               <b>AI {ai?.displayName}</b> が <b>{roleName(c.role)}</b> を{KIND_LABELS[c.kind]}します。<span className="hint">{c.reason}</span>
               {results.length > 0 && (
                 <div>
-                  開示する結果：
+                  {c.role === 'bodyguard' ? '公表する護衛先：' : '開示する結果：'}
                   {results
-                    .map((r, i) => `${i + 1}. ${game.players.find((p) => p.id === r.targetId)?.displayName}＝${formatWolfResult(r.result, game.meta.resultLabelStyle)}${c.role === 'seer' && i === 0 && game.day1WhiteNotice === r.targetId && ai?.actualRole === 'seer' ? '（初日白）' : ''}`)
+                    .map((r, i) => `${i + 1}. ${game.players.find((p) => p.id === r.targetId)?.displayName}＝${resultLabel(r.result)}${c.role === 'seer' && i === 0 && game.day1WhiteNotice === r.targetId && ai?.actualRole === 'seer' ? '（初日白）' : ''}`)
                     .join('　')}
                 </div>
               )}

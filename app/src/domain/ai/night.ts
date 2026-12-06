@@ -1,12 +1,13 @@
 // AIの夜行動（仕様5-2・方針C-3・5-4-1・5-4-2）。ルールベースの純関数。
 import type { PlayerId } from '../types'
-import { activeClaimants, confirmedWhites, lastDayFinalCounts, nameOf, singleCoHolders } from './analysis'
+import { activeClaimants, confirmedWhites, everClaimants, lastDayFinalCounts, nameOf, singleCoHolders } from './analysis'
 import type { Rng } from './vote'
 import type { AiView } from './view'
 import { inferRoles, type Inference } from './inference'
 import { DEFAULT_AI_PARAMS, type AiParams } from './params'
 
-export const AI_NIGHT_POLICY_VERSION = 'night-rule-4'
+// night-rule-5（2026-12-06）：予言者COが3人以上で2人以上処刑された後は、確定霊媒師の護衛を重く選ぶ。
+export const AI_NIGHT_POLICY_VERSION = 'night-rule-5'
 
 export type NightDecisionResult = { targetId: PlayerId; reasons: string[] }
 
@@ -138,6 +139,8 @@ export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng:
   if (prevNight?.success) return rng() < 0.5 ? solid('前夜に護衛成功したため50％抽選 → 堅実') : throwaway('前夜に護衛成功したため50％抽選 → 捨て護衛')
 
   // 通常：予言者・霊媒師・その他の区分を等確率で選ぶ（候補がいない区分は除外）。
+  // ただし予言者COが3人以上出ていて、そのうち2人以上が処刑された後は、残りの予言者COは偽物の見込みが高く、
+  // 確定霊媒師の結果が頼りになるので、確定霊媒師を護衛できるなら霊媒師の区分を重くする（2026-12-06）。
   const seers = activeClaimants(view, 'seer').filter((id) => legal.includes(id))
   const mediums = activeClaimants(view, 'medium').filter((id) => legal.includes(id))
   const others = legal.filter((id) => !seers.includes(id) && !mediums.includes(id))
@@ -148,8 +151,28 @@ export function decideGuardTarget(view: AiView, prevMode: GuardMode | null, rng:
       ['other', others, 'その他'],
     ] as [GuardMode, PlayerId[], string][]
   ).filter(([, ids]) => ids.length > 0)
-  const [mode, ids, label] = categories[Math.min(categories.length - 1, Math.floor(rng() * categories.length))]
-  reasons.push(`区分抽選（${categories.map((c) => c[2]).join('・')}から等確率）→ ${label}`)
+  const seerClaimants = everClaimants(view, 'seer')
+  const executedSeers = seerClaimants.filter((id) => view.players.find((p) => p.id === id)?.death?.cause === 'execution')
+  const confirmedMedium = [...singleCoHolders(view)].some(([id, role]) => role === 'medium' && mediums.includes(id))
+  const mediumWeight =
+    seerClaimants.length >= 3 && executedSeers.length >= 2 && confirmedMedium ? Math.max(1, params.confirmedMediumGuardWeight) : 1
+  const weights = categories.map(([m]) => (m === 'medium' ? mediumWeight : 1))
+  const total = weights.reduce((a, b) => a + b, 0)
+  let r = rng() * total
+  let picked = categories.length - 1
+  for (let i = 0; i < categories.length; i++) {
+    r -= weights[i]
+    if (r < 0) {
+      picked = i
+      break
+    }
+  }
+  const [mode, ids, label] = categories[picked]
+  reasons.push(
+    mediumWeight > 1
+      ? `区分抽選（${categories.map((c) => c[2]).join('・')}。予言者CO${seerClaimants.length}人のうち${executedSeers.length}人が処刑済みのため、確定霊媒師の区分を${mediumWeight}倍）→ ${label}`
+      : `区分抽選（${categories.map((c) => c[2]).join('・')}から等確率）→ ${label}`,
+  )
   if (inf) {
     if (mode === 'seer' || mode === 'medium') {
       reasons.push(`推理（本物である確率）: ${ids.map((id) => `${nameOf(view, id)} ${pct(inf.pTrueClaim.get(id))}`).join('、')}`)

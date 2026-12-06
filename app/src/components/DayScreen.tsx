@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { DEFAULT_ROLE_NAMES, type CoStatus, type ResultClaimKind, type RoleKey } from '../domain/types'
 import { formatWolfResult } from '../domain/resultLabel'
 import { CoBoard } from './CoBoard'
 import { canSpeak } from '../domain/speech'
 import { AiCoNotice } from './AiCoNotice'
+import { ResultClaimMatrix } from './ResultClaimMatrix'
+import { SortableSections } from './SortableSections'
+import { DEFAULT_DAY_SECTION_ORDER, useUiStore, type DaySectionKey } from '../store/uiStore'
 import { TimerMinutesField } from './WheelField'
 
 const CO_STATUS_LABELS: Record<CoStatus, string> = {
@@ -21,7 +24,19 @@ function formatCountdown(ms: number): string {
 }
 
 // hideCoBoard：COボードを別の場所（デスクトップ版の左の参加者一覧）に出すときは、ここでは表示しない。
-export function DayScreen({ onGoToVote, hideCoBoard = false }: { onGoToVote?: () => void; hideCoBoard?: boolean }) {
+// claimMatrix：公表結果の履歴を、結果を出した人ごと・1日目／2日目…の表で出す（デスクトップ版）。
+export function DayScreen({
+  onGoToVote,
+  hideCoBoard = false,
+  claimMatrix = false,
+  sortableSections = false,
+}: {
+  onGoToVote?: () => void
+  hideCoBoard?: boolean
+  claimMatrix?: boolean
+  // 役職CO・予言者CO一覧・備考・公表結果の履歴の欄を、ドラッグで並べ替えられるようにする（デスクトップ版）。
+  sortableSections?: boolean
+}) {
   const game = useGameStore((s) => s.game)
   const retractCoRecord = useGameStore((s) => s.retractCoRecord)
   const retractResultClaim = useGameStore((s) => s.retractResultClaim)
@@ -31,6 +46,8 @@ export function DayScreen({ onGoToVote, hideCoBoard = false }: { onGoToVote?: ()
   const setDayTimerMinutes = useGameStore((s) => s.setDayTimerMinutes)
   const endDiscussion = useGameStore((s) => s.endDiscussion)
   const updateMeta = useGameStore((s) => s.updateMeta)
+  const sectionOrder = useUiStore((s) => s.daySectionOrder)
+  const setSectionOrder = useUiStore((s) => s.setDaySectionOrder)
 
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const kindLabel = (kind: ResultClaimKind) => roleName(kind === 'guard' ? 'bodyguard' : kind)
@@ -53,6 +70,151 @@ export function DayScreen({ onGoToVote, hideCoBoard = false }: { onGoToVote?: ()
     if (remainingMs === 0 && !game.discussionEnded) endDiscussion()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs, game.discussionEnded])
+
+  // 並べ替えられる欄（役職CO・予言者CO一覧・備考・公表結果の履歴）。
+  const sections: Record<DaySectionKey, { title: string; node: React.ReactNode }> = {
+    co: {
+      title: '役職CO',
+      node: (
+        <section className="card">
+          <h2>役職CO</h2>
+          {hideCoBoard ? (
+            <p className="hint">COと結果の記録は、左の参加者一覧で行います（役職ラベル・白丸／黒丸をプレイヤーへドラッグ）。</p>
+          ) : (
+            <CoBoard />
+          )}
+          <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>日</th>
+                <th>投票番目</th>
+                <th>プレイヤー</th>
+                <th>主張役職</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.coRecords
+                .slice()
+                .sort((a, b) => b.eventOrder - a.eventOrder)
+                .map((c) => {
+                  const p = game.players.find((pl) => pl.id === c.playerId)
+                  return (
+                    <tr key={c.id}>
+                      <td>{c.day}日目</td>
+                      <td>{c.afterVoteCount != null ? `${c.afterVoteCount}票目の後` : '－'}</td>
+                      <td>{p?.displayName}</td>
+                      <td>
+                        {roleName(c.claimedRole)}（{CO_STATUS_LABELS[c.status]}）
+                      </td>
+                      <td>{c.status === 'active' && p && canSpeak(game, p.id) && <button onClick={() => retractCoRecord(c.id)}>撤回</button>}</td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+          </div>
+        </section>
+      ),
+    },
+    seerList: {
+      title: `${roleName('seer')}CO一覧`,
+      node: (
+        <section className="card">
+          <h2>{roleName('seer')}CO一覧（{roleName('seer')}をCOした人だけをまとめた記録）</h2>
+          <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>日</th>
+                <th>投票番目</th>
+                <th>プレイヤー</th>
+                <th>状態</th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.coRecords
+                .filter((c) => c.claimedRole === 'seer')
+                .slice()
+                .sort((a, b) => b.eventOrder - a.eventOrder)
+                .map((c) => {
+                  const p = game.players.find((pl) => pl.id === c.playerId)
+                  return (
+                    <tr key={c.id}>
+                      <td>{c.day}日目</td>
+                      <td>{c.afterVoteCount != null ? `${c.afterVoteCount}票目の後` : '－'}</td>
+                      <td>{p?.displayName}</td>
+                      <td>{CO_STATUS_LABELS[c.status]}</td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+          </div>
+          {game.coRecords.filter((c) => c.claimedRole === 'seer').length === 0 && <p className="hint">まだ{roleName('seer')}のCOはありません。</p>}
+        </section>
+      ),
+    },
+    memo: {
+      title: '備考',
+      node: (
+        <section className="card">
+          <h2>備考</h2>
+          <textarea
+            value={game.meta.memo}
+            onChange={(e) => updateMeta({ memo: e.target.value })}
+            placeholder="自由に記入してください"
+            rows={4}
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+        </section>
+      ),
+    },
+    claims: {
+      title: '公表結果の履歴',
+      node: (
+        <section className="card">
+          <h2>公表結果の履歴（予言・霊媒・護衛の結果開示はCOボードのドラッグで記録）</h2>
+          {claimMatrix ? (
+            <ResultClaimMatrix />
+          ) : (
+          <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>公表日</th>
+                <th>対象日</th>
+                <th>内容</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.resultClaims
+                .slice()
+                .sort((a, b) => b.eventOrder - a.eventOrder)
+                .map((c) => {
+                  const speaker = game.players.find((p) => p.id === c.speakerId)
+                  const target = game.players.find((p) => p.id === c.targetId)
+                  const resultText = c.result === 'guarded' ? '護衛（○）' : c.result === 'guard-success' ? '護衛成功（G）' : formatWolfResult(c.result, game.meta.resultLabelStyle)
+                  const content = `${kindLabel(c.kind)}：${speaker?.displayName}→${target?.displayName}：${resultText}`
+                  return (
+                    <tr key={c.id}>
+                      <td>{c.announcedDay}日目</td>
+                      <td>{c.targetDay}番目</td>
+                      <td>{c.retracted ? `(訂正済) ${content}` : content}</td>
+                      <td>{!c.retracted && speaker && canSpeak(game, speaker.id) && <button onClick={() => retractResultClaim(c.id)}>訂正</button>}</td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+          </div>
+          )}
+        </section>
+      ),
+    },
+  }
 
   return (
     <div className="screen">
@@ -92,126 +254,12 @@ export function DayScreen({ onGoToVote, hideCoBoard = false }: { onGoToVote?: ()
 
       <AiCoNotice context="day" />
 
-      <section className="card">
-        <h2>役職CO</h2>
-        {hideCoBoard ? (
-          <p className="hint">COと結果の記録は、左の参加者一覧で行います（役職ラベル・白丸／黒丸をプレイヤーへドラッグ）。</p>
-        ) : (
-          <CoBoard />
-        )}
-        <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>日</th>
-              <th>投票番目</th>
-              <th>プレイヤー</th>
-              <th>主張役職</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {game.coRecords
-              .slice()
-              .sort((a, b) => b.eventOrder - a.eventOrder)
-              .map((c) => {
-                const p = game.players.find((pl) => pl.id === c.playerId)
-                return (
-                  <tr key={c.id}>
-                    <td>{c.day}日目</td>
-                    <td>{c.afterVoteCount != null ? `${c.afterVoteCount}票目の後` : '－'}</td>
-                    <td>{p?.displayName}</td>
-                    <td>
-                      {roleName(c.claimedRole)}（{CO_STATUS_LABELS[c.status]}）
-                    </td>
-                    <td>{c.status === 'active' && p && canSpeak(game, p.id) && <button onClick={() => retractCoRecord(c.id)}>撤回</button>}</td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>{roleName('seer')}CO一覧（{roleName('seer')}をCOした人だけをまとめた記録）</h2>
-        <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>日</th>
-              <th>投票番目</th>
-              <th>プレイヤー</th>
-              <th>状態</th>
-            </tr>
-          </thead>
-          <tbody>
-            {game.coRecords
-              .filter((c) => c.claimedRole === 'seer')
-              .slice()
-              .sort((a, b) => b.eventOrder - a.eventOrder)
-              .map((c) => {
-                const p = game.players.find((pl) => pl.id === c.playerId)
-                return (
-                  <tr key={c.id}>
-                    <td>{c.day}日目</td>
-                    <td>{c.afterVoteCount != null ? `${c.afterVoteCount}票目の後` : '－'}</td>
-                    <td>{p?.displayName}</td>
-                    <td>{CO_STATUS_LABELS[c.status]}</td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
-        </div>
-        {game.coRecords.filter((c) => c.claimedRole === 'seer').length === 0 && <p className="hint">まだ{roleName('seer')}のCOはありません。</p>}
-      </section>
-
-      <section className="card">
-        <h2>備考</h2>
-        <textarea
-          value={game.meta.memo}
-          onChange={(e) => updateMeta({ memo: e.target.value })}
-          placeholder="自由に記入してください"
-          rows={4}
-          style={{ width: '100%', boxSizing: 'border-box' }}
-        />
-      </section>
-
-      <section className="card">
-        <h2>公表結果の履歴（予言・霊媒・護衛の結果開示はCOボードのドラッグで記録）</h2>
-        <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>公表日</th>
-              <th>対象日</th>
-              <th>内容</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {game.resultClaims
-              .slice()
-              .sort((a, b) => b.eventOrder - a.eventOrder)
-              .map((c) => {
-                const speaker = game.players.find((p) => p.id === c.speakerId)
-                const target = game.players.find((p) => p.id === c.targetId)
-                const resultText = c.result === 'guarded' ? '護衛（○）' : c.result === 'guard-success' ? '護衛成功（G）' : formatWolfResult(c.result, game.meta.resultLabelStyle)
-                const content = `${kindLabel(c.kind)}：${speaker?.displayName}→${target?.displayName}：${resultText}`
-                return (
-                  <tr key={c.id}>
-                    <td>{c.announcedDay}日目</td>
-                    <td>{c.targetDay}番目</td>
-                    <td>{c.retracted ? `(訂正済) ${content}` : content}</td>
-                    <td>{!c.retracted && speaker && canSpeak(game, speaker.id) && <button onClick={() => retractResultClaim(c.id)}>訂正</button>}</td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
-        </div>
-      </section>
+      {sortableSections ? (
+        // デスクトップ版：欄の右上のつまみをドラッグして並べ替える（並び順は表示設定として保存）。
+        <SortableSections order={sectionOrder} sections={sections} onReorder={setSectionOrder} />
+      ) : (
+        DEFAULT_DAY_SECTION_ORDER.map((k) => <Fragment key={k}>{sections[k].node}</Fragment>)
+      )}
     </div>
   )
 }

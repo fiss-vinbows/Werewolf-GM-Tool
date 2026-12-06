@@ -2,6 +2,17 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { DEFAULT_FLICK_CO_LAYOUT, normalizeFlickLayout, type FlickCoLayout } from '../domain/flickLayout'
 
+// 昼の画面で並べ替えられる欄（デスクトップ版）。
+export type DaySectionKey = 'co' | 'seerList' | 'memo' | 'claims'
+export const DEFAULT_DAY_SECTION_ORDER: DaySectionKey[] = ['co', 'seerList', 'memo', 'claims']
+
+// 保存された並び順を確かめる。知らない欄は捨て、足りない欄は初期の並びの順で後ろに足す。
+export function normalizeDaySectionOrder(order: unknown): DaySectionKey[] {
+  const known = Array.isArray(order) ? order.filter((k): k is DaySectionKey => DEFAULT_DAY_SECTION_ORDER.includes(k as DaySectionKey)) : []
+  const unique = [...new Set(known)]
+  return [...unique, ...DEFAULT_DAY_SECTION_ORDER.filter((k) => !unique.includes(k))]
+}
+
 // 画面の配色。'system' は端末（OS・ブラウザ）の設定に合わせる。
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -15,6 +26,9 @@ type UiStore = {
   // クイックCOシステム（フリック入力式のCOメニュー）の配置（デスクトップ版の昼で使う）。
   flickCoLayout: FlickCoLayout
   setFlickCoLayout: (layout: FlickCoLayout) => void
+  // 昼の画面の欄（役職CO・予言者CO一覧・備考・公表結果の履歴）の並び順（デスクトップ版でドラッグして変える）。
+  daySectionOrder: DaySectionKey[]
+  setDaySectionOrder: (order: DaySectionKey[]) => void
 }
 
 export const useUiStore = create<UiStore>()(
@@ -26,13 +40,20 @@ export const useUiStore = create<UiStore>()(
       setShowVoiceLab: (showVoiceLab) => set({ showVoiceLab }),
       flickCoLayout: DEFAULT_FLICK_CO_LAYOUT,
       setFlickCoLayout: (flickCoLayout) => set({ flickCoLayout }),
+      daySectionOrder: DEFAULT_DAY_SECTION_ORDER,
+      setDaySectionOrder: (order) => set({ daySectionOrder: normalizeDaySectionOrder(order) }),
     }),
     {
       name: 'wolf-gm-tool-ui',
       // 保存データにない・古い配置は初期配置で補う。
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<UiStore>
-        return { ...current, ...p, flickCoLayout: normalizeFlickLayout(p.flickCoLayout) }
+        return {
+          ...current,
+          ...p,
+          flickCoLayout: normalizeFlickLayout(p.flickCoLayout),
+          daySectionOrder: normalizeDaySectionOrder(p.daySectionOrder),
+        }
       },
     },
   ),

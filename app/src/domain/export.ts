@@ -68,6 +68,12 @@ export function exportGameText(game: GameState): string {
   lines.push('■ 夜の記録')
   for (const n of game.nightRecords) {
     lines.push(`  [${n.day}日目夜]`)
+    // 遺言で人狼・狂人COした人が勧めた襲撃先（その日の遺言で記録したもの）。
+    for (const a of (game.attackSuggestions ?? []).filter((x) => x.day === n.day)) {
+      const sp = game.players.find((p) => p.id === a.speakerId)
+      const t = game.players.find((p) => p.id === a.targetId)
+      lines.push(`    推奨襲撃先(遺言): ${sp?.displayName}(${a.claimedRole === 'wolf' ? '人狼' : '狂人'}CO) → ${t?.displayName}`)
+    }
     if (n.seer) {
       const t = game.players.find((p) => p.id === n.seer!.targetId)
       lines.push(`    予言: ${t?.displayName} → ${resultText(n.seer.result)}`)

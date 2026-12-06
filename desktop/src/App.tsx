@@ -142,6 +142,8 @@ export default function App() {
           {view === 'day' && (
             <DayScreen
               hideCoBoard
+              claimMatrix
+              sortableSections
               onGoToVote={() => {
                 setPhase('vote')
                 setView('vote')
@@ -157,7 +159,7 @@ export default function App() {
               }}
             />
           )}
-          {view === 'night' && <NightScreen onNextDay={() => setView('day')} />}
+          {view === 'night' && <NightScreen hideRoleRoster onNextDay={() => setView('day')} />}
           {view === 'save' && <SaveScreen />}
           {view === 'data' && <DataScreen />}
           {view === 'config' && (
