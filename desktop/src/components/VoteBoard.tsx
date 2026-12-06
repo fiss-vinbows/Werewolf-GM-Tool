@@ -362,31 +362,48 @@ export function VoteBoard({
                   {receivedJudgments(p)}
                   {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}
                 </div>
-                {votesFor.length > 0 && (
-                  <div className="dt-vote-voters">
-                    {votesFor.map((v) => {
-                      const vp = nameOf(v.voterId)
-                      return (
-                        <span
-                          key={v.voterId}
-                          // 投票者の名前に役職ラベルを置くと、その投票者本人のCOとして記録する（中央の投票画面と同じ）。
-                          data-voterco={v.voterId}
-                          className={`dt-vote-voter-chip${editable ? ' removable' : ''}`}
-                          style={vp ? { borderColor: roleColor(vp) } : undefined}
-                          title={`このラウンドで${voteRank.get(v.voterId)}番目に投票${editable ? '（押すと取り消し）' : ''}`}
-                          onClick={() => editable && removeVote(round.id, v.voterId)}
-                        >
-                          {voteRank.get(v.voterId)}. {vp?.displayName}
-                        </span>
-                      )
-                    })}
-                  </div>
-                )}
-                {editable && round.kind !== 'normal' && target && unvotedCount > 0 && (
-                  <button className="dt-vote-bulk" onClick={() => castRemainingVotes(round.id, voterIds, p.id)}>
-                    残り{unvotedCount}人を一括投票
-                  </button>
-                )}
+                {/* 2行目：票を入れた人。どの行にも最初から1行分の場所を取っておき、折り返さずに横スクロールにする
+                    （折り返すと票が増えるたびに行が高くなり、下の行がずれてしまうため）。
+                    票の数が変わったときだけ、いちばん新しい票が見えるよう右端までスクロールする。 */}
+                <div
+                  className="dt-vote-voters"
+                  ref={(el) => {
+                    if (!el || el.dataset.count === String(votesFor.length)) return
+                    el.dataset.count = String(votesFor.length)
+                    el.scrollLeft = el.scrollWidth
+                  }}
+                  onWheel={(e) => {
+                    // 縦ホイールでも横にスクロールできるようにする。
+                    if (e.deltaY !== 0) e.currentTarget.scrollLeft += e.deltaY
+                  }}
+                >
+                  {votesFor.map((v) => {
+                    const vp = nameOf(v.voterId)
+                    return (
+                      <span
+                        key={v.voterId}
+                        // 投票者の名前に役職ラベルを置くと、その投票者本人のCOとして記録する（中央の投票画面と同じ）。
+                        data-voterco={v.voterId}
+                        className={`dt-vote-voter-chip${editable ? ' removable' : ''}`}
+                        style={vp ? { borderColor: roleColor(vp) } : undefined}
+                        title={`このラウンドで${voteRank.get(v.voterId)}番目に投票${editable ? '（押すと取り消し）' : ''}`}
+                        onClick={() => editable && removeVote(round.id, v.voterId)}
+                      >
+                        {voteRank.get(v.voterId)}. {vp?.displayName}
+                      </span>
+                    )
+                  })}
+                  {/* 決選投票の一括投票も2行目に置き、行の高さを変えない。 */}
+                  {editable && round.kind !== 'normal' && target && unvotedCount > 0 && (
+                    <button
+                      className="dt-vote-bulk"
+                      title={`まだ投票していない${unvotedCount}人を、まとめて${p.displayName}に投票する`}
+                      onClick={() => castRemainingVotes(round.id, voterIds, p.id)}
+                    >
+                      残り{unvotedCount}人を一括
+                    </button>
+                  )}
+                </div>
               </div>
             </li>
           )

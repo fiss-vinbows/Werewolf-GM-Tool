@@ -442,6 +442,7 @@ body.dt-resizing {
 .dt-vote-btn-cell {
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .dt-vote-btn {
@@ -480,19 +481,57 @@ body.dt-resizing {
   color: white;
 }
 
-.dt-vote-voters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 3px;
+/* 投票先の欄は1行に固定する（票が増えても行の高さが変わらず、下の行がずれない）。
+   名前・印・票数は縮めず、票を入れた人の札は残りの幅で横スクロールにする。 */
+.dt-vote-target-head {
+  flex-wrap: nowrap;
 }
 
+.dt-vote-target-head > * {
+  flex: 0 0 auto;
+}
+
+/* 2行目の票の札の列。票がなくても高さを取っておき、どの行も同じ高さにする。 */
+.dt-vote-voters {
+  height: 18px;
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* スクロールバーが出ると行が高くなってしまうので出さない（ホイール・ドラッグでスクロールする）。 */
+  scrollbar-width: none;
+}
+
+.dt-vote-voters::-webkit-scrollbar {
+  display: none;
+}
+
+/* 名前が長いときは、名前のほうを省略して1行に収める。 */
+.dt-vote-target-head > .dt-player-name {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 票の札：「順番. 名前」。縁（左は太く）は投票者の役職の色。 */
 .dt-vote-voter-chip {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
   font-size: 0.72rem;
+  line-height: 1;
   padding: 0 5px;
   border-radius: 4px;
   border: 1px solid var(--btn-border);
   border-left-width: 4px;
+  white-space: nowrap;
 }
 
 .dt-vote-voter-chip.removable {
@@ -504,8 +543,10 @@ body.dt-resizing {
 }
 
 .dt-vote-bulk {
-  margin-top: 4px;
-  padding: 2px 6px;
+  flex: 0 0 auto;
+  height: 18px;
+  white-space: nowrap;
+  padding: 0 6px;
   font-size: 0.72rem;
 }
 
@@ -594,10 +635,12 @@ body.dt-resizing {
   opacity: 0.35;
 }
 
-/* 投票する人の欄には札・丸・名前が並ぶので、投票先の欄より少し広くする。丸も少し小さくする。 */
+/* 投票する人の欄には札・丸・名前が並ぶので、投票先の欄より少し広くする。丸も少し小さくする。
+   行ごとに別のグリッドなので、真ん中のボタンの列は固定幅にする（auto だと「投票」「済」・ボタンなしで
+   幅が変わり、右の投票先の欄の位置が行ごとにずれる）。 */
 .dt-vote-head,
 .dt-vote-row {
-  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) 2.8rem minmax(0, 1fr);
 }
 
 .dt-vote-voter .dt-judge-dot {
