@@ -251,6 +251,14 @@ export function VoteBoard({
     )
   }
 
+  // 今日の遺言で勧められた襲撃先なら、勧めた人の名前（クイックCOの「推奨襲撃先」で記録）。
+  const suggestedBy = (p: Player): string | null => {
+    const names = (game.attackSuggestions ?? [])
+      .filter((a) => a.day === game.day && a.targetId === p.id)
+      .map((a) => nameOf(a.speakerId)?.displayName ?? '')
+    return names.length > 0 ? names.join('・') : null
+  }
+
   // 名前の右に出す、今COしている役職（実役職を隠しても分かるように文字で出す）。
   const coLabel = (p: Player) => {
     const co = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
@@ -350,15 +358,22 @@ export function VoteBoard({
               >
                 <div className="dt-vote-target-head">
                   {showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
-                  <span className="dt-player-name" {...quickCoProps(p)}>
-                    <PlayerName player={p} />
+                  {/* 右の欄は幅が狭いので、死亡の印（処2など）は出さない（左の欄に出ている）。
+                      遺言中の人は、文字の印の代わりに名前を黄色の点線の枠で囲む。 */}
+                  <span
+                    {...quickCoProps(p)}
+                    className={`${quickCoProps(p).className ?? 'dt-player-name'}${lastWords ? ' dt-lastwords-name' : ''}`}
+                    title={lastWords ? `${p.displayName}（遺言中：押したままにすると遺言のCOを記録）` : quickCoProps(p).title}
+                  >
+                    {p.displayName}
+                    {p.isAi && <span className="chip-ai">AI</span>}
                   </span>
-                  {lastWords && (
-                    <span className="dt-lastwords-tag" title="遺言中：名前を押したままにすると、遺言のCOを記録できます">
-                      遺言
+                  {coLabel(p)}
+                  {suggestedBy(p) && (
+                    <span className="dt-suggest-tag" title={`${suggestedBy(p)}が遺言で勧めた襲撃先（取り消しはクイックCOの「推奨取消」）`}>
+                      襲推
                     </span>
                   )}
-                  {coLabel(p)}
                   {receivedJudgments(p)}
                   {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}
                 </div>

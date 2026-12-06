@@ -424,13 +424,27 @@ body.dt-resizing {
   background: rgba(224, 192, 64, 0.15);
 }
 
-/* 処刑された人の遺言中は、右の名前を遺言のCOに使うので目立たせる。 */
-.dt-lastwords-tag {
+/* 処刑された人の遺言中は、右の名前を遺言のCOに使うので、黄色の点線の枠で目立たせる。
+   COしているときはCOの色の枠が優先されるので、外側に黄色の線を足す。 */
+.dt-lastwords-name {
+  border: 2px dashed #e0c040 !important;
+  border-radius: 4px;
+}
+
+.dt-lastwords-name[data-co='on'] {
+  border-style: solid !important;
+  border-color: var(--co-color) !important;
+  outline: 2px dashed #e0c040;
+  outline-offset: 1px;
+}
+
+/* 遺言で人狼・狂人COした人が勧めた襲撃先。 */
+.dt-suggest-tag {
   font-size: 0.7rem;
-  padding: 0 5px;
+  padding: 0 2px;
   border-radius: 8px;
-  border: 1px solid #e0c040;
-  color: #e0c040;
+  border: 1px solid #c0392b;
+  color: #e74c3c;
   white-space: nowrap;
 }
 
@@ -509,13 +523,23 @@ body.dt-resizing {
   display: none;
 }
 
-/* 名前が長いときは、名前のほうを省略して1行に収める。 */
+/* 1行に収まらないときは、まず印（遺言・CO役職・襲撃推奨・結果の丸）のほうを縮め、
+   名前は少なくとも3文字分を残す。それでも足りないときだけ名前を省略する。 */
 .dt-vote-target-head > .dt-player-name {
   flex: 0 1 auto;
-  min-width: 1.5em;
+  min-width: min(3.6em, max-content);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dt-vote-target-head > .co-label,
+.dt-vote-target-head > .dt-suggest-tag,
+.dt-vote-target-head > .dt-judge-history {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
 }
 
 /* 票の札：「順番. 名前」。縁（左は太く）は投票者の役職の色。 */

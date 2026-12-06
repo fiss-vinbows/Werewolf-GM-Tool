@@ -48,18 +48,23 @@ export function VoteScreen({ onGoToNight, hideVoteColumns = false }: { onGoToNig
   return (
     <div className="screen">
       <AiCoNotice context="vote" />
-      {rounds.map((round, i) => (
-        <VoteRoundBoard
-          key={round.id}
-          round={round}
-          alivePlayers={alivePlayers}
-          hideColumns={hideVoteColumns && i === rounds.length - 1}
-        />
-      ))}
+      {rounds.map((round, i) =>
+        // 投票の欄を別の場所に出しているとき（デスクトップ版）は、確定済みのラウンドの欄は出さない
+        // （結果は記録と遺言の欄で分かる）。まだ確定していないラウンドは、AIの投票と確定の操作だけの小さい欄にする。
+        hideVoteColumns && round.resolved ? null : (
+          <VoteRoundBoard
+            key={round.id}
+            round={round}
+            alivePlayers={alivePlayers}
+            hideColumns={hideVoteColumns && i === rounds.length - 1}
+          />
+        ),
+      )}
 
       {/* 投票の欄を別の場所に出しているときは、結果の開示もそちら（名前の横の丸）で行う。 */}
       {!hideVoteColumns && <VoteJudgePanel />}
-      {latestRoundResolved && <LastWordsPanel />}
+      {/* デスクトップ版では、遺言のCO・結果の開示・推奨襲撃先はすべて左の投票ボード（クイックCO・丸のドラッグ）で記録するので出さない。 */}
+      {latestRoundResolved && !hideVoteColumns && <LastWordsPanel />}
 
       {latestRoundResolved && game.finished && (
         <section className="card">
@@ -212,25 +217,27 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
 
   return (
     <section className="card">
+      {/* 投票の欄を左の参加者欄に出しているとき（デスクトップ版）は、見出し・説明・役職ラベルを出さず、
+          AIの投票と確定の操作だけにする（投票・CO・結果の開示は左の投票ボードとクイックCOで行う）。
+          決選投票のときだけ、どのラウンドかが分かるよう小さく見出しを出す。 */}
+      {hideColumns ? (
+        round.kind !== 'normal' && <h3>{round.kind === 'runoff1' ? '決選投票1回目' : '決選投票2回目'}</h3>
+      ) : (
+      <>
       <h3>
         {round.kind === 'normal' ? '通常投票' : round.kind === 'runoff1' ? '決選投票1回目' : '決選投票2回目'}
         {round.aiOrder ? `　AI順: ${round.aiOrder}番目` : ''}
         {round.resolved ? '　【確定済み】' : ''}
       </h3>
-      {hideColumns ? (
-        <HelpNote id="vote-side">
-          投票は左の参加者欄で記録します。「投票」ボタンを、右隣の名簿の投票先へドラッグしてください。
-          役職ラベルを参加者欄の名前に置くと投票中のCO（何票目の後かも記録）、投票先に並んだ投票者の名前に置くとその投票者本人のCOになります。
-          名前を押したままにするとクイックCO、予言者・霊媒師・狩人COの人の名前の横の丸を相手の行へドラッグすると結果の開示を記録します。
-        </HelpNote>
-      ) : (
       <HelpNote id="vote">
         左の未投票プレイヤーを、右の投票先へドラッグしてください。役職ラベルをプレイヤーへドラッグすると、投票中のCO（何票目の後かも記録）ができます。
         投票先の枠の中に並んだ投票済みの名前に役職ラベルを置くと、投票先ではなくその投票者本人のCOとして記録します。
         {round.kind !== 'normal' && '決選投票では、少数派だけをドラッグしたあと「残りを一括投票」でもう一方に全員投票させると時短になります。'}
       </HelpNote>
+      </>
       )}
 
+      {!hideColumns && (
       <div className="co-source-row">
         {ROLE_ORDER.map((role) => (
           <div
@@ -243,6 +250,7 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
           </div>
         ))}
       </div>
+      )}
 
       {aiSlots.length > 0 && !round.resolved && (
         <div className="ai-vote-panel">
@@ -386,7 +394,7 @@ function VoteRoundBoard({ round, alivePlayers, hideColumns }: { round: VoteRound
       )}
 
       {!round.resolved && (
-        <div className="row" style={{ marginTop: 10 }}>
+        <div className="row" style={{ marginTop: hideColumns ? 0 : 10 }}>
           {unvoted.length > 0 && <span className="hint error">未投票が{unvoted.length}人います。全員の投票が終わるまで確定できません。</span>}
           {unvoted.length === 0 && leaders.length === 0 && <span>投票なし → 処刑者なしで確定できます</span>}
           {unvoted.length === 0 && leaders.length === 1 && (

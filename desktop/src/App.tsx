@@ -140,7 +140,7 @@ export default function App() {
 
         <main className="dt-panel dt-center">
           {view === 'roster' && <RosterScreen onApplied={() => setView('players')} />}
-          {view === 'players' && <PlayersScreen onRegistered={() => setView('day')} />}
+          {view === 'players' && <PlayersScreen onRegistered={() => setView('day')} hideNameTable />}
           {view === 'day' && (
             <DayScreen
               hideCoBoard

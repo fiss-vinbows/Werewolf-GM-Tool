@@ -47,6 +47,15 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
   const aiCount = rosterHasAi ? r.members.filter((m) => m.isAi && m.present).length : game.players.filter((p) => p.isAi).length
   const presentCount = r.members.filter((m) => m.present && !m.isAi).length
   const isAiMember = (id: string) => !!r.members.find((m) => m.id === id)?.isAi
+  // 名簿でAIを切り替えたら、準備中（登録完了前）の試合でその人が座っている席も同じように切り替える。
+  const setPlayerIsAi = useGameStore((s) => s.setPlayerIsAi)
+  function setMemberAi(id: string, isAi: boolean) {
+    const m = r.members.find((x) => x.id === id)
+    r.setMemberAi(id, isAi)
+    if (!m || game.phase !== 'setup') return
+    const seat = game.players.find((p) => p.displayName === m.name)
+    if (seat && seat.isAi !== isAi) setPlayerIsAi(seat.id, isAi)
+  }
   const games = [...r.games].sort((a, b) => a.index - b.index)
   const countFor = (id: string, status?: 'played' | 'planned') =>
     games.filter((g) => (!status || g.status === status) && g.participantIds.includes(id)).length
@@ -302,6 +311,7 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
                 </th>
                 <th>出席</th>
                 <th>名前</th>
+                <th title="AIプレイヤーにするか（準備中の試合の席にいれば、その席も切り替わります）">AI</th>
                 <th>参加済み</th>
                 <th>予定含む合計</th>
                 <th></th>
@@ -318,7 +328,12 @@ export function RosterScreen({ onApplied }: { onApplied?: () => void }) {
                   </td>
                   <td>
                     <input value={m.name} onChange={(e) => r.renameMember(m.id, e.target.value)} />
-                    {m.isAi && <span className="chip-ai">AI</span>}
+                  </td>
+                  <td>
+                    <label className="toggle-switch" title={`${m.name}をAIにする`}>
+                      <input type="checkbox" aria-label={`${m.name}をAIにする`} checked={!!m.isAi} onChange={(e) => setMemberAi(m.id, e.target.checked)} />
+                      <span className="toggle-slider" />
+                    </label>
                   </td>
                   <td>{countFor(m.id, 'played')}</td>
                   <td>{countFor(m.id)}</td>

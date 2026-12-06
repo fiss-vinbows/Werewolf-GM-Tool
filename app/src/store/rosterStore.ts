@@ -28,6 +28,7 @@ type RosterStore = {
   removeMember: (id: string) => void
   removeMembers: (ids: string[]) => void
   togglePresent: (id: string) => void
+  setMemberAi: (id: string, isAi: boolean) => void
   setPlannedGames: (n: number) => void
   setSeats: (n: number) => void
   setDefaultRule: (patch: Partial<GameRule>) => void
@@ -105,6 +106,15 @@ export const useRosterStore = create<RosterStore>()(
         }))
       },
       togglePresent: (id) => set((s) => ({ members: s.members.map((m) => (m.id === id ? { ...m, present: !m.present } : m)) })),
+      // 名簿のメンバーをAIにする／人間に戻す（AIは出席中なら毎試合参加する扱いになる）。
+      setMemberAi: (id, isAi) =>
+        set((s) => ({
+          members: s.members.map((m) => {
+            if (m.id !== id) return m
+            const { isAi: _old, ...rest } = m
+            return isAi ? { ...rest, isAi: true } : rest
+          }),
+        })),
       setPlannedGames: (n) => set({ plannedGames: Math.max(1, Math.min(20, n)) }),
       setSeats: (n) => set({ seats: Math.max(1, Math.min(14, n)) }),
       setDefaultRule: (patch) => set((s) => ({ defaultRule: { ...s.defaultRule, ...patch } })),

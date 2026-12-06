@@ -19,7 +19,8 @@ import { WheelField } from './WheelField'
 // すべて確定してから使えるようにする（役職確認順の途中で村人に丸められないようにする）。
 const ROLES_BEFORE_VILLAGER: RoleKey[] = ['wolf', 'fox', 'seer', 'medium', 'bodyguard', 'madman']
 
-export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
+// hideNameTable：表示名・AIの表を出さない（デスクトップ版。名前は参加者名簿、AIは名簿のAIの切り替えで決める）。
+export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegistered?: () => void; hideNameTable?: boolean }) {
   const game = useGameStore((s) => s.game)
   const setPlayerCount = useGameStore((s) => s.setPlayerCount)
   const setPlayerName = useGameStore((s) => s.setPlayerName)
@@ -155,6 +156,7 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
             {pickMessage && <p className="hint error">{pickMessage}</p>}
           </div>
         )}
+        {!hideNameTable && (
         <table>
           <thead>
             <tr>
@@ -182,6 +184,7 @@ export function PlayersScreen({ onRegistered }: { onRegistered?: () => void }) {
             ))}
           </tbody>
         </table>
+        )}
       </section>
 
       <section className="card">

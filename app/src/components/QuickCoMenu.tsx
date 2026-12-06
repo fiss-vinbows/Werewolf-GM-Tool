@@ -11,6 +11,9 @@ import { undisclosedTrueResults } from '../domain/ai/coPlan'
 // 撤回・誤記取消の選択肢の色（役職の色と見分けるため灰色にする）。
 const FLICK_EDIT_COLOR = '#7f8c8d'
 
+// 「推奨襲撃先」を置く方向の優先順（空いている最初の方向に置く）。COしていない人は撤回の方向（左下）が空く。
+const SUGGEST_DIR_ORDER: FlickDir[] = ['sw', 'se', 's', 'w', 'e', 'n', 'nw', 'ne']
+
 // クイックCOシステムのメニュー（昼のCOボードと、デスクトップ版の投票ボードで共通）。
 // 名前を押した位置に出し、押したまま選んだ方向のCO・撤回・誤記取消を記録する。
 //  duringVote … 投票中のCOとして記録する（何票目の後のCOかを残す。処刑された人の遺言中なら「遺言」と記録する）。
@@ -33,6 +36,8 @@ export function QuickCoMenu({
   const retractCoRecord = useGameStore((s) => s.retractCoRecord)
   const eraseCoRecord = useGameStore((s) => s.eraseCoRecord)
   const discloseTrueResults = useGameStore((s) => s.discloseTrueResults)
+  const addAttackSuggestion = useGameStore((s) => s.addAttackSuggestion)
+  const removeAttackSuggestion = useGameStore((s) => s.removeAttackSuggestion)
   // 配置は設定画面で変更できる（表示設定として保存）。
   const flickLayout = useUiStore((s) => s.flickCoLayout)
 
@@ -80,6 +85,22 @@ export function QuickCoMenu({
       // 人狼・狂人のCOは特定の状況でしか使わないので小さく出す（押し間違いを減らす）。
       const small = action === 'wolf' || action === 'madman'
       items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], small, onSelect: () => recordCo(action) })
+    }
+  }
+  // 遺言で人狼・狂人をCOした処刑者がいるときは、生存者のメニューの空いている方向に
+  // 「推奨襲撃先」（その処刑者が仲間に勧めた襲撃先として記録）を出す。記録済みなら「推奨取消」にする。
+  const lastWords = duringVote ? game.players.find((x) => isGivingLastWords(game, x.id)) : undefined
+  const lastWordsCo = lastWords && game.coRecords.find((c) => c.playerId === lastWords.id && c.status === 'active')
+  if (lastWords && p.alive && (lastWordsCo?.claimedRole === 'wolf' || lastWordsCo?.claimedRole === 'madman')) {
+    const used = new Set(items.map((i) => i.dir))
+    const dir = SUGGEST_DIR_ORDER.find((d) => !used.has(d))
+    const existing = (game.attackSuggestions ?? []).find((a) => a.speakerId === lastWords.id && a.day === game.day && a.targetId === p.id)
+    if (dir) {
+      items.push(
+        existing
+          ? { dir, label: '推奨取消', color: FLICK_EDIT_COLOR, onSelect: () => removeAttackSuggestion(existing.id) }
+          : { dir, label: '推奨襲撃先', color: ROLE_COLORS.wolf, onSelect: () => addAttackSuggestion(lastWords.id, p.id) },
+      )
     }
   }
   return <FlickMenu x={x} y={y} centerLabel={p.displayName} items={items} onClose={onClose} />
