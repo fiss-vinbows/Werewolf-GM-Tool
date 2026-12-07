@@ -12,6 +12,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
+    "match": "vite-node src/engine/cli.ts --",
     "electron": "npm run build && electron .",
     "electron:dev": "electron ."
   },

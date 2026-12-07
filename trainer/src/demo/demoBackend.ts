@@ -1,7 +1,8 @@
 // 学習エンジンの代わりに、それらしい数字を動かすデモ。
+// 対戦ログだけは本物の対戦エンジン（engine/match.ts、ルールAI同士）で作る。
 import type { Backend } from '../api'
 import { ROLE_KEYS, type Match, type MatchSummary, type RoleKey, type RoleProgress, type Snapshot, type TrainerSettings, type VersionEntry } from '../domain/types'
-import { generateMatch } from './demoMatch'
+import { runMatch } from '../engine/match'
 import { makeRng } from './prng'
 
 // 実時間1秒でデモ上の何秒が進むか。
@@ -55,8 +56,22 @@ export class DemoBackend implements Backend {
     for (let i = 0; i < 6; i++) this.matches.push(this.mkSummary(i))
   }
 
+  // 作った対戦は使い回す（1試合0.1秒ほどかかるため）。
+  private matchCache = new Map<string, Match>()
+
+  private runAndCache(seed: number): Match {
+    const id = `m${seed}`
+    const hit = this.matchCache.get(id)
+    if (hit) return hit
+    const { game: _game, ...m } = runMatch(seed)
+    this.matchCache.set(id, m)
+    // 古い対戦は捨てる（一覧に残る30件＋α）。
+    if (this.matchCache.size > 40) this.matchCache.delete(this.matchCache.keys().next().value!)
+    return m
+  }
+
   private mkSummary(i: number): MatchSummary {
-    const m = generateMatch(1000 + i, ['wolf'])
+    const m = this.runAndCache(1000 + i)
     return { id: m.id, seed: m.seed, winner: m.winner, days: m.days, learnedRoles: m.learnedRoles }
   }
 
@@ -161,8 +176,7 @@ export class DemoBackend implements Backend {
   }
 
   getMatch(id: string): Match {
-    const seed = Number(id.slice(1))
-    return generateMatch(seed, this.snap.activeRoles.length > 0 ? this.snap.activeRoles : ['wolf'])
+    return this.runAndCache(Number(id.slice(1)))
   }
 
   listVersions(): VersionEntry[] {

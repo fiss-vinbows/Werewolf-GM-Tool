@@ -80,34 +80,40 @@ export type Snapshot = {
 
 // ---- 対戦ログ ----
 
-export type Phase = 'night-wolf' | 'discussion' | 'vote' | 'result'
+export type Phase = 'morning' | 'discussion' | 'vote' | 'last-words' | 'night-wolf' | 'result'
 
 export const PHASE_LABELS: Record<Phase, string> = {
-  'night-wolf': '夜の相談',
+  morning: '朝',
   discussion: '議論',
   vote: '投票',
+  'last-words': '遺言',
+  'night-wolf': '夜の相談',
   result: '結果',
 }
 
-// 発言の型。
+// 発言の型（仕様案6章・5-2）。
 export type SpeechKind =
   | 'co'
   | 'report'
   | 'suspect'
   | 'defend'
-  | 'agree'
   | 'vote'
+  | 'policy'
+  | 'ballot'
   | 'attack'
+  | 'agree'
   | 'system'
 
 export const SPEECH_LABELS: Record<SpeechKind, string> = {
   co: 'CO',
-  report: '結果報告',
-  suspect: '疑い',
-  defend: '擁護',
-  agree: '同意',
-  vote: '投票宣言',
-  attack: '襲撃希望',
+  report: '結果発表',
+  suspect: '疑う',
+  defend: '信じる・かばう',
+  vote: '投票先の宣言',
+  policy: '方針の提案',
+  ballot: '投票',
+  attack: '襲撃先の提案',
+  agree: '賛成',
   system: '進行',
 }
 
@@ -117,17 +123,23 @@ export type MatchLine = {
   id: number
   day: number
   phase: Phase
-  // 手挙げ式の何巡目か（議論のみ）。
+  // 手挙げ式の何巡目か（議論・夜の相談のみ）。
   round?: number
   speakerId: number | null // nullは進行（GM）
   kind: SpeechKind
   text: string
+  // 発言の対象の人（疑う・かばう・投票先の宣言・投票・襲撃先）。
+  targetId?: number
+  // 発言に付けた根拠の数（疑う・かばう）。
+  evidenceCount?: number
+  // 夜の相談など、人狼だけが見られる発言。
+  secret?: boolean
 }
 
 export type MatchSummary = {
   id: string
   seed: number
-  winner: 'village' | 'wolf'
+  winner: 'village' | 'wolf' | 'draw'
   days: number
   learnedRoles: RoleKey[]
 }

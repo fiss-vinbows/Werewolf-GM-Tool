@@ -14,7 +14,8 @@ export default function LogScreen() {
   const [kind, setKind] = useState<SpeechKind | 'all'>('all')
   const match = useMemo(() => (selected ? backend.getMatch(selected) : null), [selected])
 
-  const lines = match?.lines.filter((l) => (phase === 'all' || l.phase === phase) && (kind === 'all' || l.kind === kind)) ?? []
+  // 参加者の目線では、人狼だけが見られる発言（夜の相談）を出さない。
+  const lines = match?.lines.filter((l) => (view === 'gm' || !l.secret) && (phase === 'all' || l.phase === phase) && (kind === 'all' || l.kind === kind)) ?? []
   const groups: { key: string; title: string; items: typeof lines }[] = []
   for (const l of lines) {
     const key = `${l.day}-${l.phase}`
@@ -33,7 +34,7 @@ export default function LogScreen() {
         {matches.map((m) => (
           <button key={m.id} className={m.id === selected ? 'match-item active' : 'match-item'} onClick={() => setSelected(m.id)}>
             <span>#{m.seed}</span>
-            <span className={m.winner === 'village' ? 'win-village' : 'win-wolf'}>{m.winner === 'village' ? '村人勝ち' : '人狼勝ち'}</span>
+            <span className={m.winner === 'village' ? 'win-village' : 'win-wolf'}>{m.winner === 'village' ? '村人勝ち' : m.winner === 'wolf' ? '人狼勝ち' : '引き分け'}</span>
           </button>
         ))}
       </aside>
@@ -41,7 +42,7 @@ export default function LogScreen() {
         <div className="filter-row">
           <label>見え方
             <select value={view} onChange={(e) => setView(e.target.value as View)}>
-              <option value="player">参加者の目線（役職は伏せる）</option>
+              <option value="player">参加者の目線（役職と夜の相談は伏せる）</option>
               <option value="gm">GMの目線（役職を見せる）</option>
             </select>
           </label>

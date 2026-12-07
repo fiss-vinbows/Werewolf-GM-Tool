@@ -24,7 +24,7 @@ export default function App() {
         <h1>人狼AI 学習ツール</h1>
         <span className={`status-badge status-${snap.status}`}>{STATUS_TEXT[snap.status]}</span>
         {snap.status !== 'idle' && <span className="muted">経過 {formatDuration(snap.elapsedSec)}</span>}
-        <span className="demo-badge" title="学習エンジンはまだ無く、画面確認用のデモ数値です">デモ表示</span>
+        <span className="demo-badge" title="学習エンジンはまだ無く、学習の数字は画面確認用のデモです（対戦ログはルールAI同士の本物の対戦）">デモ表示</span>
       </header>
       <nav className="tabs" role="tablist">
         {TABS.map((t) => (
