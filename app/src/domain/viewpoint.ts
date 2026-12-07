@@ -33,11 +33,6 @@ export function viewpointKnowledge(
   return game.day1WhiteNotice === playerId ? 'not-wolf' : null
 }
 
-// 自分が予言者か（初日白を記録できるか）。
-export function isViewpointSeer(game: Pick<GameState, 'meta' | 'players'>): boolean {
-  return viewpointSelf(game)?.actualRole === 'seer'
-}
-
 // 目線モードの設定。playerId は「自分」（登録画面で選ぶまでは null）。
 // detailedVote：投票で票を1つずつ記録する（GMと同じ投票ボード）。省略・false なら処刑者だけを記録する。
 export type Viewpoint = {

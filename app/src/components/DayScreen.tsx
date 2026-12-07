@@ -12,8 +12,7 @@ import { DEFAULT_DAY_SECTION_ORDER, useUiStore, type DaySectionKey } from '../st
 import { TimerDisplayField } from './WheelField'
 import { SeatViewControls, useSeatView } from './SeatPlayerList'
 import { dayTimerFor, RUNOFF_NEXT_DAY_CUT_MINUTES } from '../domain/dayTimerPlan'
-import { isViewpointMode, isViewpointSeer } from '../domain/viewpoint'
-import { ViewpointDay1WhiteSelect } from './ViewpointDay1White'
+import { isViewpointMode } from '../domain/viewpoint'
 
 const CO_STATUS_LABELS: Record<CoStatus, string> = {
   active: 'CO中',
@@ -213,10 +212,8 @@ export function DayScreen({
         <h2 className="day-progress-title">
           日数・進行<span className="day-progress-day">{game.day}日目</span>
         </h2>
-        {/* プレイヤー目線で自分が予言者なら、1日目はGMから伝えられた初日白を選び直せる。 */}
-        {game.day === 1 && viewpoint && isViewpointSeer(game) ? (
-          <ViewpointDay1WhiteSelect />
-        ) : game.day === 1 && game.day1WhiteNotice && (
+        {/* 初日白は表示だけ（プレイヤー目線では、登録画面で選んだもの。昼には変えられない）。 */}
+        {game.day === 1 && game.day1WhiteNotice && (
           <p>
             初日白（{roleName('seer')}への通知対象）:{' '}
             <b>{game.players.find((p) => p.id === game.day1WhiteNotice)?.displayName}</b>

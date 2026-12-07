@@ -84,7 +84,7 @@ export function ViewpointSetup({ onRegistered }: { onRegistered?: () => void }) 
       {self?.actualRole === 'seer' && (
         <>
           <h3>初日白</h3>
-          <p className="hint">GMから伝えられた初日白（人間と分かっている人）を選びます。あとから1日目の昼の画面でも選べます。</p>
+          <p className="hint">GMから伝えられた初日白（人間と分かっている人）を選びます。登録を完了したあとは変えられません。</p>
           <ViewpointDay1WhitePicker />
         </>
       )}
