@@ -5,7 +5,7 @@ import { dayTimerUntouched, plannedDayTimer } from '../domain/dayTimerPlan'
 import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
-import { viewpointSetupProblem, type ViewpointNoteKind } from '../domain/viewpoint'
+import { viewpointSetupProblem, type ViewpointNote, type ViewpointJudge, type ViewpointNoteKind } from '../domain/viewpoint'
 import { claimResultsFor, pendingAiResultNotices, undisclosedTrueResults } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
@@ -302,6 +302,8 @@ type GameStore = {
   toggleViewpointWolfMate: (playerId: PlayerId) => void
   // 自分の夜の行動のメモ（targetId が null なら消す）。
   setViewpointNote: (day: number, kind: ViewpointNoteKind, targetId: PlayerId | null) => void
+  // 自分の夜の行動に、GMから受け取った結果（人狼か人間か）を付ける（null なら結果だけ消す）。メモがなければ作る。
+  setViewpointNoteResult: (day: number, kind: ViewpointNoteKind, targetId: PlayerId, judge: ViewpointJudge | null) => void
   // 朝にGMが発表した、夜に死亡した人を記録して、翌日へ進む。
   finishViewpointNight: (deadIds: PlayerId[]) => void
   // 投票の記録のしかた（true：票も1つずつ記録する／false：処刑者だけを記録する）。
@@ -1214,8 +1216,22 @@ export const useGameStore = create<GameStore>()(
       setViewpointNote: (day, kind, targetId) => {
         get().pushHistory('自分の夜の行動のメモ')
         set((s) => {
-          const others = (s.game.viewpointNotes ?? []).filter((n) => !(n.day === day && n.kind === kind))
-          return { game: { ...s.game, viewpointNotes: targetId ? [...others, { day, kind, targetId }] : others } }
+          const notes = s.game.viewpointNotes ?? []
+          const prev = notes.find((n) => n.day === day && n.kind === kind)
+          const others = notes.filter((n) => n !== prev)
+          // 対象が同じなら受け取った結果は残し、対象を変えたら結果は消す。
+          const next = targetId ? (prev?.targetId === targetId ? prev : { day, kind, targetId }) : null
+          return { game: { ...s.game, viewpointNotes: next ? [...others, next] : others } }
+        })
+      },
+
+      setViewpointNoteResult: (day, kind, targetId, judge) => {
+        get().pushHistory('自分の能力の結果のメモ')
+        set((s) => {
+          const notes = s.game.viewpointNotes ?? []
+          const others = notes.filter((n) => !(n.day === day && n.kind === kind))
+          const next: ViewpointNote = judge ? { day, kind, targetId, judge } : { day, kind, targetId }
+          return { game: { ...s.game, viewpointNotes: [...others, next] } }
         })
       },
 

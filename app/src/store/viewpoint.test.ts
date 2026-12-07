@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from './gameStore'
 import { createInitialGameState } from '../domain/factory'
-import { viewpointSetupProblem } from '../domain/viewpoint'
+import { viewpointKnowledge, viewpointSetupProblem } from '../domain/viewpoint'
 
 const st = () => useGameStore.getState()
 const byId = (id: string) => st().game.players.find((p) => p.id === id)!
@@ -110,5 +110,23 @@ describe('プレイヤー目線の記録モード', () => {
     st().setViewpointDetailedVote(true)
     st().resetGame({ keepPlayers: true })
     expect(st().game.meta.viewpoint).toEqual({ playerId: null, detailedVote: true })
+  })
+
+  it('予言・霊媒の結果をメモに付けられ、予言先を変えると結果は消える', () => {
+    st().setViewpointMode(true)
+    const [, a, b, c] = st().game.players.map((p) => p.id)
+    st().setViewpointNote(1, 'seer', a)
+    st().setViewpointNoteResult(1, 'seer', a, 'wolf')
+    // 同じ予言先を選び直しても結果は残る。
+    st().setViewpointNote(1, 'seer', a)
+    expect(st().game.viewpointNotes).toEqual([{ day: 1, kind: 'seer', targetId: a, judge: 'wolf' }])
+    expect(viewpointKnowledge(st().game, a)).toBe('wolf')
+    st().setViewpointNote(1, 'seer', b)
+    expect(st().game.viewpointNotes).toEqual([{ day: 1, kind: 'seer', targetId: b }])
+    // 霊媒はメモがなくても、結果を付けるとメモができる。null で結果だけ消す。
+    st().setViewpointNoteResult(1, 'medium', c, 'not-wolf')
+    expect(viewpointKnowledge(st().game, c)).toBe('not-wolf')
+    st().setViewpointNoteResult(1, 'medium', c, null)
+    expect(viewpointKnowledge(st().game, c)).toBeNull()
   })
 })

@@ -90,11 +90,12 @@ export function buildTimeline(game: GameState): TimelineEntry[] {
     if (parts.length > 0) entries.push({ day: n.day, order: NIGHT_ORDER, kind: 'night', text: `夜　${parts.join('／')}` })
   }
 
-  // プレイヤー目線の記録モード：自分の夜の行動のメモ（結果は持たない）。
+  // プレイヤー目線の記録モード：自分の夜の行動のメモと、GMから受け取った結果。
   const NOTE_LABELS = { wolf: '襲撃先', seer: '予言先', medium: '霊媒', guard: '護衛先' } as const
   const notesByDay = new Map<number, string[]>()
   for (const n of game.viewpointNotes ?? []) {
-    notesByDay.set(n.day, [...(notesByDay.get(n.day) ?? []), `${NOTE_LABELS[n.kind]}：${name(n.targetId)}`])
+    const result = n.judge ? `は${formatWolfResult(n.judge, style)}` : ''
+    notesByDay.set(n.day, [...(notesByDay.get(n.day) ?? []), `${NOTE_LABELS[n.kind]}：${name(n.targetId)}${result}`])
   }
   for (const [day, parts] of notesByDay) {
     entries.push({ day, order: NIGHT_ORDER, kind: 'night', text: `夜　自分のメモ　${parts.join('／')}` })

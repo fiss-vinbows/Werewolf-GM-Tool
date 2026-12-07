@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { DEFAULT_ROLE_NAMES, type PlayerId, type RoleKey } from '../domain/types'
-import { viewpointNoteKind, viewpointSelf, type ViewpointNoteKind } from '../domain/viewpoint'
+import { viewpointNoteKind, viewpointSelf, type ViewpointJudge, type ViewpointNote, type ViewpointNoteKind } from '../domain/viewpoint'
+import { ROLE_COLORS } from '../domain/roleColors'
+import { formatWolfResult } from '../domain/resultLabel'
 
 const NOTE_LABELS: Record<ViewpointNoteKind, string> = {
   wolf: '襲撃先',
@@ -11,11 +13,13 @@ const NOTE_LABELS: Record<ViewpointNoteKind, string> = {
 }
 
 // 夜の画面（プレイヤー目線の記録モード）。
-//  ・自分の役職の行動（襲撃先・予言先・護衛先）をメモとして残す。結果は持たない（公表したものだけを昼に記録する）。
+//  ・自分の役職の行動（襲撃先・予言先・護衛先）をメモとして残す。
+//  ・予言者・霊媒師は、GMから受け取った結果（人狼か人間か）も記入できる。
 //  ・朝にGMが発表した、夜に死亡した人を選んで、翌日へ進む。
 export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) {
   const game = useGameStore((s) => s.game)
   const setViewpointNote = useGameStore((s) => s.setViewpointNote)
+  const setViewpointNoteResult = useGameStore((s) => s.setViewpointNoteResult)
   const finishViewpointNight = useGameStore((s) => s.finishViewpointNight)
   const [dead, setDead] = useState<PlayerId[]>([])
 
@@ -31,20 +35,49 @@ export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) 
   // 霊媒の対象は、その日の処刑者（選ぶ必要はない）。
   const executedToday = [...game.voteRounds].reverse().find((r) => r.day === game.day && r.resolved && r.executedId)?.executedId
   const pastNotes = (game.viewpointNotes ?? []).filter((n) => n.day < game.day).sort((a, b) => a.day - b.day)
+  const judgeLabel = (j: ViewpointJudge) => formatWolfResult(j, game.meta.resultLabelStyle)
+  const resultText = (n: ViewpointNote) => (n.judge ? `（${judgeLabel(n.judge)}）` : '')
+  const seerNote = note('seer')
+  const mediumNote = note('medium')
+
+  // GMから受け取った結果（人狼／人間）のボタン。押した結果をもう一度押すと消す。
+  const judgeButtons = (k: 'seer' | 'medium', targetId: PlayerId, current: ViewpointJudge | undefined) => (
+    <div className="row">
+      結果（{nameOf(targetId)}）
+      {(['wolf', 'not-wolf'] as const).map((j) => {
+        const on = current === j
+        return (
+          <button
+            key={j}
+            className={`viewpoint-role${on ? ' on' : ''}`}
+            style={{ ['--role-color' as string]: j === 'wolf' ? ROLE_COLORS.wolf : ROLE_COLORS.villager }}
+            aria-pressed={on}
+            onClick={() => setViewpointNoteResult(game.day, k, targetId, on ? null : j)}
+          >
+            {judgeLabel(j)}
+          </button>
+        )
+      })}
+    </div>
+  )
 
   return (
     <div className="screen">
       <section className="card">
         <h2>{game.day}日目 夜（プレイヤー目線）</h2>
         <p className="hint">
-          自分（{self?.displayName ?? '未選択'}・{self?.actualRole ? roleName(self.actualRole) : '役職未選択'}）の行動をメモし、朝にGMが発表した死亡者を入力して翌日へ進みます。
-          能力の結果は、昼に公表したもの（COボードで開示したもの）だけを記録します。
+          自分（{self?.displayName ?? '未選択'}・{self?.actualRole ? roleName(self.actualRole) : '役職未選択'}）の行動と、GMから受け取った結果をメモし、
+          朝にGMが発表した死亡者を入力して翌日へ進みます。昼に公表した結果は、これまでどおりCOボードで記録します。
         </p>
         {!self?.alive && <p className="hint">自分は死亡しているので、夜の行動はありません。</p>}
         {kind === 'medium' ? (
-          <p>
-            {NOTE_LABELS.medium}：{executedToday ? <b>{nameOf(executedToday)}</b> : '今日の処刑者はいません'}
-          </p>
+          <>
+            <p>
+              {NOTE_LABELS.medium}：{executedToday ? <b>{nameOf(executedToday)}</b> : '今日の処刑者はいません'}
+            </p>
+            {executedToday &&
+              judgeButtons('medium', executedToday, mediumNote?.targetId === executedToday ? mediumNote.judge : undefined)}
+          </>
         ) : (
           kind && (
             <label className="row">
@@ -60,10 +93,11 @@ export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) 
             </label>
           )
         )}
+        {kind === 'seer' && seerNote && judgeButtons('seer', seerNote.targetId, seerNote.judge)}
         {pastNotes.length > 0 && (
           <p className="hint">
             これまでのメモ：
-            {pastNotes.map((n) => `${n.day}日目 ${NOTE_LABELS[n.kind]} ${nameOf(n.targetId)}`).join('／')}
+            {pastNotes.map((n) => `${n.day}日目 ${NOTE_LABELS[n.kind]} ${nameOf(n.targetId)}${resultText(n)}`).join('／')}
           </p>
         )}
       </section>

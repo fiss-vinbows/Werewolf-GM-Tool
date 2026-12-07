@@ -326,3 +326,9 @@ body.dt-resizing {
   color: #e0c040;
   font-weight: 600;
 }
+
+/* プレイヤー目線：自分の能力で分かった結果の札（実役職と見分けるため点線の枠）。 */
+.dt-role-tag-known {
+  outline: 1px dashed rgba(255, 255, 255, 0.8);
+  outline-offset: -3px;
+}

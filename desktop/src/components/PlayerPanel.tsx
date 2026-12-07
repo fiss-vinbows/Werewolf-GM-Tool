@@ -8,7 +8,8 @@ import { comparePlayers, type PlayerSortMode } from '../playerOrder'
 import { useDesktopUiStore } from '../desktopUiStore'
 import { ToggleSwitch } from './ToggleSwitch'
 import { VoteBoard } from '@app/components/VoteBoard'
-import { isViewpointSimpleVote } from '@app/domain/viewpoint'
+import { isViewpointSimpleVote, viewpointKnowledge } from '@app/domain/viewpoint'
+import { formatWolfResult } from '@app/domain/resultLabel'
 
 const SORT_OPTIONS: { key: PlayerSortMode; label: string }[] = [
   { key: 'seat', label: '番号順' },
@@ -47,8 +48,22 @@ export function PlayerPanel() {
       : undefined
 
   // 名前の左に出す実役職の札。役職が未確定の人は空けて、名前の位置を揃える。
+  // プレイヤー目線では、自分の能力（予言・霊媒）で分かった結果（人狼か人間か）を札に出す。
+  const knownTag = (p: Player) => {
+    const judge = !p.actualRole ? viewpointKnowledge(game, p.id) : null
+    if (!judge) return null
+    return (
+      <span
+        className="dt-tag dt-role-tag dt-role-tag-known"
+        style={{ background: judge === 'wolf' ? ROLE_COLORS.wolf : ROLE_COLORS.villager }}
+        title="自分の能力で分かった結果"
+      >
+        {formatWolfResult(judge, game.meta.resultLabelStyle)}
+      </span>
+    )
+  }
   const roleTag = (p: Player) =>
-    hideRoles ? null : (
+    hideRoles ? null : knownTag(p) ?? (
       <span
         className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}${p.id === selfId ? ' dt-role-tag-self' : ''}`}
         style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined}
