@@ -143,7 +143,7 @@ export function RoleBoard() {
             return (
               <div
                 key={role}
-                className={`dropzone role-zone role-zone-${role}${over ? ' over' : ''}${unlocked ? '' : ' locked'}`}
+                className={`dropzone role-zone role-zone-${role}${roleCounts[role] > 1 ? ' role-zone-multi' : ''}${over ? ' over' : ''}${unlocked ? '' : ' locked'}`}
                 data-dropzone={role}
                 style={unlocked ? undefined : { pointerEvents: 'none' }}
               >

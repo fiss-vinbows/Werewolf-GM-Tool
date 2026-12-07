@@ -638,6 +638,36 @@ button {
   min-width: 3.5em;
 }
 
+/* 残り時間の表示は、押すと持ち時間（分）を変えるボタンを兼ねる。下線の点線で押せることを示す。 */
+.timer-display-button {
+  background: none;
+  border: none;
+  border-bottom: 1px dashed currentColor;
+  border-radius: 0;
+  padding: 0 2px;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.timer-display-button:disabled {
+  cursor: default;
+  border-bottom-color: transparent;
+  opacity: 1;
+}
+
+.timer-display-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.timer-display-edit input {
+  width: 4.5em;
+  font-size: 1.1rem;
+}
+
 .timer-zero {
   color: #e05252;
 }
@@ -796,6 +826,55 @@ button {
     min-width: 0;
   }
 
+  /* 実役職の割り振り：1人だけの役職は、役職名の右に割り振った人を並べて余白を詰める。
+     人狼・村人など複数人の役職は、従来どおり役職名の下に並べる。 */
+  .role-grid {
+    gap: 6px;
+  }
+  .role-zone {
+    padding: 5px 6px;
+    min-height: 0;
+  }
+  .role-zone:not(.role-zone-multi) {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .role-zone-multi > .dropzone-label {
+    margin-bottom: 4px;
+  }
+  .role-zone:not(.role-zone-multi) > .dropzone-label {
+    flex: 0 0 7.2em;
+    margin: 0;
+    padding-top: 5px;
+    line-height: 1.3;
+  }
+  /* まだ割り振れない役職は人が入らないので、「先に○○を確定してください」まで1行に出す。 */
+  .role-zone.locked > .dropzone-label {
+    flex: 1 1 auto;
+  }
+  /* 予言者：割り振った人と初日白を横に並べる（折り返さない）。 */
+  .role-zone > .seer-zone-body {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .role-zone > .seer-zone-body > .chip-row {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .role-zone .day1-white {
+    padding: 2px 0 2px 6px;
+  }
+  .role-zone.locked > .chip-row,
+  .role-zone.locked > .seer-zone-body > .chip-row {
+    display: none;
+  }
+  .role-zone > .chip-row,
+  .role-zone > .seer-zone-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   /* 昼のCOボード：「元の役職」の文字を省き（区分は左端の色の帯で示す）、カードを2列に詰める。 */
   .role-area-label {
     display: none;
@@ -835,7 +914,9 @@ button {
 .quick-co-name {
   cursor: pointer;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 /* 名前の右に出す、今COしている役職（実役職を隠しても分かるように文字で出す）。 */
 .co-label {
@@ -1257,6 +1338,34 @@ body.sorting-sections * {
   color: white;
 }
 
+/* スマートフォン：「実役職表示」「番号表示」と並べ方のボタンを1行に収める。 */
+@media (max-width: 600px) {
+  .co-view-controls {
+    gap: 6px;
+  }
+  .co-view-controls .toggle-with-labels {
+    gap: 3px;
+    font-size: 0.75rem;
+  }
+  .co-view-controls .toggle-switch {
+    width: 32px;
+    height: 18px;
+  }
+  .co-view-controls .toggle-slider::before {
+    width: 14px;
+    height: 14px;
+    left: 2px;
+    top: 2px;
+  }
+  .co-view-controls .toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(14px);
+  }
+  .co-view-controls .co-sort button {
+    padding: 2px 5px;
+    font-size: 0.72rem;
+  }
+}
+
 .co-role-tag {
   flex: none;
   min-width: 3.2em;
@@ -1291,7 +1400,17 @@ body.sorting-sections * {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 閉じているときは見出しの幅だけにする。 */
+.day-progress-memo:not([open]) {
+  flex: 0 0 auto;
+}
+
+.day-progress-memo > summary {
   font-weight: 600;
+  cursor: pointer;
+  user-select: none;
 }
 
 .day-progress-memo textarea {
@@ -1419,4 +1538,12 @@ body.sorting-sections * {
 .role-name-grid input {
   width: 100%;
   box-sizing: border-box;
+}
+
+/* クイックCOのメニュー・押したままの操作の間は、テキストの範囲選択と長押しのメニューを出さない（touchScroll.ts）。 */
+html.no-text-select,
+html.no-text-select * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
 }

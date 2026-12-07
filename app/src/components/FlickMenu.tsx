@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flickDirection, pickFlickDir, type FlickDir } from './flickDirection'
+import { suppressTextSelection } from './touchScroll'
 
 // クイックCOシステムの選択メニュー（スマートフォンのフリック入力のような操作）。
 // 押した位置を中心に、周りの8方向に選択肢を出す。
@@ -52,6 +53,9 @@ export function FlickMenu({
     itemsRef.current = items
     onCloseRef.current = onClose
   })
+
+  // 開いている間は、テキストの範囲選択と長押しのメニューを出さない（スマートフォン）。
+  useEffect(() => suppressTextSelection(), [])
 
   useEffect(() => {
     // 選択肢の上にあればその方向。画面の端でメニューが内側へずれて表示されることがあるため、

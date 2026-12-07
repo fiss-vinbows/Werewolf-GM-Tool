@@ -161,6 +161,11 @@
 }
 
 .dt-vote-count {
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0 6px;
@@ -381,20 +386,54 @@
   min-width: 1.5em;
 }
 
-/* 投票先の「遺言」の文字は、名前を省くスマートフォンの幅でだけ出す。 */
+/* 「○票」を押している間に出す、投票した人の一覧。 */
+.dt-voters-pop {
+  position: fixed;
+  z-index: 1000;
+  width: 180px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--btn-border);
+  background: var(--menu-bg);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.dt-voters-pop-title {
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
+
+/* 投票先でない人の票数は、スマートフォンの幅でだけ出す。 */
+.dt-vote-count-narrow-only {
+  display: none;
+}
+
+/* 投票先の「遺言」の文字は使わない（スマートフォンの幅では、遺言中の印も左の名前に付ける）。 */
 .dt-target-lastwords-mark {
   display: none;
 }
 
-/* スマートフォン（幅600px以下）：左右に名前が並ぶと窮屈なので、余白と文字を詰める。
-   右の投票先には印や票が並ぶので、左の投票する人より広く取る。 */
+/* 左の欄のCO・襲撃推奨・もらった結果は、スマートフォンの幅でだけ出す（広い幅では投票先の欄に出す）。 */
+.dt-voter-extras {
+  display: none;
+}
+
+/* スマートフォン（幅600px以下）：余白と文字を詰める。
+   右の投票先は名前を省いて印と票だけにするので、左の投票する人の名前に幅を多く取る。 */
 @media (max-width: 600px) {
   .card:has(.dt-vote-board) {
     padding: 8px 6px;
   }
   .dt-vote-head,
   .dt-vote-row {
-    grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) auto 3.4em;
     column-gap: 3px;
   }
   .dt-vote-rows {
@@ -437,15 +476,50 @@
     font-size: 0.62rem;
     padding: 0 3px;
   }
-  /* 投票先の名前は省く（同じ行の左に出ている）。遺言中の人だけ「遺言」の札にして、遺言のCOに使えるようにする。 */
-  .dt-target-name:not(.dt-lastwords-name) {
+  /* 投票先の欄は票数だけにする。名前・番号・CO・襲撃推奨・もらった結果は左の欄に出す。 */
+  .dt-target-name,
+  .dt-vote-target-head > .dt-seat,
+  .dt-vote-target-head > .co-label,
+  .dt-vote-target-head > .dt-suggest-tag,
+  .dt-vote-target-head > .dt-judge-history {
     display: none;
   }
-  .dt-target-name-text {
+  .dt-vote-voter {
+    flex-wrap: wrap;
+  }
+  /* 名前のすぐ右にCO・襲撃推奨・結果を並べる（名前の欄を広げて右端へ寄せない）。 */
+  .dt-vote-namegroup {
+    flex: 0 1 auto;
+  }
+  .dt-voter-extras {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  /* 遺言中の人は、左の名前を黄色の点線で囲み（押したままで遺言のCO）、欄も薄暗くしない。 */
+  .dt-vote-voter.dt-voter-lastwords {
+    opacity: 1;
+  }
+  .dt-lastwords-narrow {
+    border: 2px dashed #e0c040 !important;
+    border-radius: 4px;
+  }
+  .dt-lastwords-narrow[data-co='on'] {
+    border-style: solid !important;
+    border-color: var(--co-color) !important;
+    outline: 2px dashed #e0c040;
+    outline-offset: 1px;
+  }
+  /* 票を入れた人の札（2行目）は省き、「○票」を押している間だけ出す。決選投票の一括ボタンがある行だけ2行目を残す。 */
+  .dt-vote-voters .dt-vote-voter-chip {
     display: none;
   }
-  .dt-target-lastwords-mark {
+  .dt-vote-voters:not(:has(.dt-vote-bulk)) {
+    display: none;
+  }
+  .dt-vote-count-narrow-only {
     display: inline;
-    font-size: 0.72rem;
   }
 }

@@ -60,6 +60,8 @@ export function VoteBoard({
   // 霊媒師の白丸・黒丸を押しっぱなしにしたときの、処刑された人のメニュー。
   const [mediumMenu, setMediumMenu] = useState<{ speakerId: PlayerId; result: 'wolf' | 'not-wolf'; x: number; y: number } | null>(null)
   const closeMediumMenu = useCallback(() => setMediumMenu(null), [])
+  // 「○票」を押している間だけ出す、投票した人の一覧（スマートフォンでは2行目の札を省くため）。
+  const [votersPop, setVotersPop] = useState<{ targetId: PlayerId; x: number; y: number } | null>(null)
 
   const alive = players.filter((p) => p.alive)
   const isTarget = (id: PlayerId) => (round.kind === 'normal' ? alive.some((p) => p.id === id) : round.candidateIds.includes(id))
@@ -334,7 +336,7 @@ export function VoteBoard({
             >
               {/* 左：投票する人（死亡者は左側だけ薄暗くする） */}
               <div
-                className={`dt-vote-voter${voter ? '' : ' dt-vote-off'}${p.alive ? '' : ' dt-player-dead'}`}
+                className={`dt-vote-voter${voter ? '' : ' dt-vote-off'}${p.alive ? '' : ' dt-player-dead'}${lastWords ? ' dt-voter-lastwords' : ''}`}
                 {...(p.alive ? { [zoneAttr]: p.id } : {})}
               >
                 {showSeatNumbers && <span className="dt-seat">{p.registrationOrder}</span>}
@@ -342,11 +344,33 @@ export function VoteBoard({
                 {/* 丸と名前はひとまとまりにして、入りきらないときはまとめて2行目へ折り返す。 */}
                 <span className={`dt-vote-namegroup${dots.left ? ' has-dots' : ''}`}>
                   {dots.left}
-                  <span className="dt-player-name" title={p.displayName} {...quickCoProps(p)}>
+                  <span
+                    title={p.displayName}
+                    {...quickCoProps(p)}
+                    className={`${quickCoProps(p).className ?? 'dt-player-name'}${lastWords ? ' dt-lastwords-narrow' : ''}`}
+                  >
                     <PlayerName player={p} />
                   </span>
                   {dots.right}
                 </span>
+                {/* スマートフォンの幅では、投票先の欄に出しているCO・襲撃推奨・もらった結果をこちらに出す（投票先の欄は票数だけにする）。 */}
+                {(() => {
+                  const co = coLabel(p)
+                  const by = suggestedBy(p)
+                  const judged = receivedJudgments(p)
+                  if (!co && !by && !judged) return null
+                  return (
+                    <span className="dt-voter-extras">
+                      {co}
+                      {by && (
+                        <span className="dt-suggest-tag" title={`${by}が遺言で勧めた襲撃先（取り消しはクイックCOの「推奨取消」）`}>
+                          襲推
+                        </span>
+                      )}
+                      {judged}
+                    </span>
+                  )
+                })()}
               </div>
               {/* 名簿の右側の投票ボタン */}
               <div className="dt-vote-btn-cell">
@@ -396,7 +420,30 @@ export function VoteBoard({
                     </span>
                   )}
                   {receivedJudgments(p)}
-                  {target && votesFor.length > 0 && <span className="dt-vote-count">{votesFor.length}票</span>}
+                  {votesFor.length > 0 && (
+                    // 投票先でない人（処刑された人など）の票数は、2行目の札を省くスマートフォンでだけ出す。
+                    <span
+                      className={`dt-vote-count${target ? '' : ' dt-vote-count-narrow-only'}`}
+                      title="押している間、投票した人を表示"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        startAfterHold(e, (x, y) => {
+                          setVotersPop({ targetId: p.id, x, y })
+                          const close = () => {
+                            setVotersPop(null)
+                            window.removeEventListener('pointerup', close)
+                            window.removeEventListener('pointercancel', close)
+                          }
+                          window.addEventListener('pointerup', close)
+                          window.addEventListener('pointercancel', close)
+                        })
+                      }}
+                    >
+                      {votesFor.length}票
+                    </span>
+                  )}
                 </div>
                 {/* 2行目：票を入れた人。どの行にも最初から1行分の場所を取っておき、折り返さずに横スクロールにする
                     （折り返すと票が増えるたびに行が高くなり、下の行がずれてしまうため）。
@@ -452,6 +499,25 @@ export function VoteBoard({
             ? `未投票 ${unvotedCount}人　「投票」を右の名簿の投票先へドラッグ。投票者の名前を押すと取り消し。`
             : '全員の投票が済みました。中央の「この結果で確定」で確定します。'}
       </p>
+      {votersPop &&
+        (() => {
+          const list = round.votes.filter((v) => v.targetId === votersPop.targetId).sort((a, b) => a.order - b.order)
+          // 指で隠れないよう、押した位置の上に出す（画面の端では内側へ寄せる）。
+          const left = Math.min(Math.max(votersPop.x - 90, 6), window.innerWidth - 186)
+          return (
+            <div className="dt-voters-pop" style={{ left, bottom: window.innerHeight - votersPop.y + 24 }}>
+              <div className="dt-voters-pop-title">{nameOf(votersPop.targetId)?.displayName} に投票した人</div>
+              {list.map((v) => {
+                const vp = nameOf(v.voterId)
+                return (
+                  <span key={v.voterId} className="dt-vote-voter-chip" style={vp ? { borderColor: roleColor(vp) } : undefined}>
+                    {voteRank.get(v.voterId)}. {vp?.displayName}
+                  </span>
+                )
+              })}
+            </div>
+          )
+        })()}
       {mediumMenu && (
         <MediumResultMenu
           speakerId={mediumMenu.speakerId}

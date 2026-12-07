@@ -40,6 +40,11 @@ type WheelFieldProps = {
   unit?: string // 数字の後ろに付ける単位（分・人・戦など）
   title?: string // 選択画面の見出し
   fallback: ReactNode // マウス・キーボード操作時に表示する従来の入力欄
+  // 数字の表示の代わりに出す中身と見た目（議論タイマーの残り時間の表示を、そのまま設定のボタンにするときに使う）。
+  display?: ReactNode
+  displayClassName?: string
+  displayTitle?: string
+  disabled?: boolean
 }
 
 // 数字の設定欄。タッチ操作のときは設定された数字だけを表示し、タップすると
@@ -55,7 +60,7 @@ function indexOfValue(options: WheelOption[], value: number | null): number {
   return i >= 0 ? i : 0
 }
 
-function WheelPicker({ value, options, onCommit, unit = '', title = '数字を選ぶ' }: WheelFieldProps) {
+function WheelPicker({ value, options, onCommit, unit = '', title = '数字を選ぶ', display, displayClassName, displayTitle, disabled }: WheelFieldProps) {
   const current = indexOfValue(options, value)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(current)
@@ -79,7 +84,9 @@ function WheelPicker({ value, options, onCommit, unit = '', title = '数字を�
     <>
       <button
         type="button"
-        className="wheel-display"
+        className={displayClassName ?? 'wheel-display'}
+        title={displayTitle}
+        disabled={disabled}
         onClick={(e) => {
           // label の中に置かれても、ほかの要素へクリックが伝わらないようにする。
           e.preventDefault()
@@ -87,8 +94,12 @@ function WheelPicker({ value, options, onCommit, unit = '', title = '数字を�
           setOpen(true)
         }}
       >
-        {currentLabel}
-        {options[current]?.value != null && unit}
+        {display ?? (
+          <>
+            {currentLabel}
+            {options[current]?.value != null && unit}
+          </>
+        )}
       </button>
       {/* 選択画面は body 直下に出す（label の中に置くと、画面内のタップが数字表示のボタンへ伝わるため）。 */}
       {open &&
@@ -209,5 +220,89 @@ export function TimerMinutesField({ minutes, onCommit }: { minutes: number; onCo
       onCommit={(v) => onCommit(v ?? 0)}
       fallback={<NumberInput key={minutes} value={minutes} min={0} max={60} onCommit={(v) => onCommit(v ?? 0)} />}
     />
+  )
+}
+
+/**
+ * 議論タイマーの残り時間の表示。止まっているときに押すと、持ち時間（分）を変えられる（残り時間設定と兼用）。
+ * タッチ操作では上下にスライドして選ぶ画面を開き、マウス操作ではその場で数字を入力する。
+ */
+export function TimerDisplayField({
+  text,
+  minutes,
+  zero,
+  editable,
+  onCommit,
+}: {
+  text: string // 表示する残り時間（例 8:00）
+  minutes: number // 今の持ち時間（分）
+  zero: boolean // 残り0（赤で示す）
+  editable: boolean // 動いている間は変えられない
+  onCommit: (minutes: number) => void
+}) {
+  const touch = useTouchMode()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(String(minutes))
+  const className = `timer-display timer-display-button${zero ? ' timer-zero' : ''}`
+  const title = editable ? '押すと持ち時間（分）を変えます' : '動いている間は変えられません（一時停止すると変えられます）'
+  if (touch) {
+    return (
+      <WheelPicker
+        value={minutes}
+        options={TIMER_MINUTE_OPTIONS}
+        unit="分"
+        title="議論タイマー"
+        onCommit={(v) => onCommit(v ?? 0)}
+        fallback={null}
+        display={text}
+        displayClassName={className}
+        displayTitle={title}
+        disabled={!editable}
+      />
+    )
+  }
+  if (editing && editable) {
+    const commit = () => {
+      setEditing(false)
+      if (draft.trim() === '') return
+      const v = Math.max(0, Math.min(60, Math.round(Number(draft) || 0)))
+      if (v !== minutes) onCommit(v)
+    }
+    return (
+      <span className="timer-display-edit">
+        <input
+          type="number"
+          min={0}
+          max={60}
+          autoFocus
+          value={draft}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              setDraft(String(minutes))
+              setEditing(false)
+            }
+          }}
+        />
+        分
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className={className}
+      title={title}
+      disabled={!editable}
+      onClick={() => {
+        setDraft(String(minutes))
+        setEditing(true)
+      }}
+    >
+      {text}
+    </button>
   )
 }

@@ -6,12 +6,31 @@ export const TOUCH_HOLD_MS = 250
 /** これより大きく動いたら、押したままではなくスクロールとみなす（px）。 */
 const MOVE_SLOP_PX = 10
 
-/** 指を離すまで、画面のスクロールを止める。 */
+/**
+ * テキストの範囲選択と、長押しのメニュー（コピー等）を出さないようにする。戻すための関数を返す。
+ * スマートフォンで名前を押し続けたときに、文字が選択されてしまうのを防ぐ。
+ */
+export function suppressTextSelection(): () => void {
+  const prevent = (ev: Event) => ev.preventDefault()
+  document.getSelection()?.removeAllRanges()
+  document.documentElement.classList.add('no-text-select')
+  document.addEventListener('selectstart', prevent)
+  document.addEventListener('contextmenu', prevent)
+  return () => {
+    document.documentElement.classList.remove('no-text-select')
+    document.removeEventListener('selectstart', prevent)
+    document.removeEventListener('contextmenu', prevent)
+  }
+}
+
+/** 指を離すまで、画面のスクロールとテキストの範囲選択を止める。 */
 function blockScrollUntilRelease(): void {
+  const restoreSelection = suppressTextSelection()
   const prevent = (ev: TouchEvent) => {
     if (ev.cancelable) ev.preventDefault()
   }
   const done = () => {
+    restoreSelection()
     window.removeEventListener('touchmove', prevent)
     window.removeEventListener('touchend', done)
     window.removeEventListener('touchcancel', done)

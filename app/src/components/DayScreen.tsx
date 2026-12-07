@@ -9,7 +9,7 @@ import { AiCoNotice } from './AiCoNotice'
 import { ResultClaimMatrix } from './ResultClaimMatrix'
 import { SortableSections } from './SortableSections'
 import { DEFAULT_DAY_SECTION_ORDER, useUiStore, type DaySectionKey } from '../store/uiStore'
-import { TimerMinutesField } from './WheelField'
+import { TimerDisplayField } from './WheelField'
 import { SeatViewControls, useSeatView } from './SeatPlayerList'
 import { dayTimerFor, RUNOFF_NEXT_DAY_CUT_MINUTES } from '../domain/dayTimerPlan'
 
@@ -221,7 +221,14 @@ export function DayScreen({
           )}
         </div>
         <div className="row">
-          <span className={`timer-display${remainingMs === 0 ? ' timer-zero' : ''}`}>{formatCountdown(remainingMs)}</span>
+          {/* 残り時間の表示を押すと、持ち時間（分）を変えられる（残り時間設定と兼用）。 */}
+          <TimerDisplayField
+            text={formatCountdown(remainingMs)}
+            minutes={Math.round(game.dayTimer.durationMs / 60000)}
+            zero={remainingMs === 0}
+            editable={!game.dayTimer.running}
+            onCommit={setDayTimerMinutes}
+          />
           {game.dayTimer.running ? (
             <button onClick={() => pauseDayTimer()}>一時停止</button>
           ) : (
@@ -230,23 +237,20 @@ export function DayScreen({
             </button>
           )}
           <button onClick={() => resetDayTimer()}>リセット</button>
-          <label>
-            残り時間設定（分）
-            <TimerMinutesField minutes={Math.round(game.dayTimer.durationMs / 60000)} onCommit={setDayTimerMinutes} />
-          </label>
           {!game.discussionEnded && <button onClick={() => endDiscussion()}>議論を切り上げる</button>}
         </div>
         {timerNote && <p className="hint">{timerNote}</p>}
         </div>
-        <label className="day-progress-memo">
-          <span>備考</span>
+        {/* 備考は折りたたみ（最初は閉じている）。記入があれば見出しで分かるようにする。 */}
+        <details className="day-progress-memo">
+          <summary>備考{game.meta.memo.trim() ? '（記入あり）' : ''}</summary>
           <textarea
             value={game.meta.memo}
             onChange={(e) => updateMeta({ memo: e.target.value })}
             placeholder="自由に記入してください"
             rows={4}
           />
-        </label>
+        </details>
       </section>
 
       <AiCoNotice context="day" />
