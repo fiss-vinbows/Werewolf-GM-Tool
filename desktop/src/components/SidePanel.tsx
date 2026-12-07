@@ -14,11 +14,15 @@ const SIDE_TABS: { key: SideTab; label: string }[] = [
 
 // 右の欄：時系列の記録・AIの判断理由・誤記訂正を切り替えて表示する。
 export function SidePanel() {
-  const [tab, setTab] = useState<SideTab>('timeline')
+  const [selected, setTab] = useState<SideTab>('timeline')
+  // プレイヤー目線の記録モードではAIプレイヤーを使わないので、AI記録の欄は出さない。
+  const viewpoint = useGameStore((s) => !!s.game.meta.viewpoint)
+  const tabs = viewpoint ? SIDE_TABS.filter((t) => t.key !== 'ailog') : SIDE_TABS
+  const tab = tabs.some((t) => t.key === selected) ? selected : 'timeline'
   return (
     <aside className="dt-panel dt-side">
       <nav className="dt-subtabs">
-        {SIDE_TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
             {t.label}
           </button>

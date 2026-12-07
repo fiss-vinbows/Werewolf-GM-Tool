@@ -12,6 +12,7 @@ import { DEFAULT_DAY_SECTION_ORDER, useUiStore, type DaySectionKey } from '../st
 import { TimerDisplayField } from './WheelField'
 import { SeatViewControls, useSeatView } from './SeatPlayerList'
 import { dayTimerFor, RUNOFF_NEXT_DAY_CUT_MINUTES } from '../domain/dayTimerPlan'
+import { isViewpointMode } from '../domain/viewpoint'
 
 const CO_STATUS_LABELS: Record<CoStatus, string> = {
   active: 'CO中',
@@ -58,6 +59,9 @@ export function DayScreen({
   // 実役職の表示・番号の表示・並べ方は、投票ボード・夜の一覧と同じ設定を使う。
   const seat = useSeatView()
 
+  // プレイヤー目線の記録モードでは、議論タイマー（GMとしての進行）を使わず、いつでも投票へ移れる。
+  const viewpoint = isViewpointMode(game)
+
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
   const kindLabel = (kind: ResultClaimKind) => roleName(kind === 'guard' ? 'bodyguard' : kind)
 
@@ -86,7 +90,7 @@ export function DayScreen({
 
   // タイマーが0になったら、うっかり投票へ進めないよう議論終了フラグを自動で立てる。
   useEffect(() => {
-    if (remainingMs === 0 && !game.discussionEnded) endDiscussion()
+    if (!viewpoint && remainingMs === 0 && !game.discussionEnded) endDiscussion()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs, game.discussionEnded])
 
@@ -215,11 +219,12 @@ export function DayScreen({
           </p>
         )}
         {/* 議論が終わったら投票へ移るボタンを出す（議論タイマーが0になるか、「議論終了」を押したとき）。 */}
-        {game.discussionEnded && (
+        {(game.discussionEnded || viewpoint) && (
           <div className="row">
             <button onClick={() => onGoToVote?.()}>投票に移る →</button>
           </div>
         )}
+        {!viewpoint && (
         <div className="row">
           {/* 残り時間の表示を押すと、持ち時間（分）を変えられる（残り時間設定と兼用）。 */}
           <TimerDisplayField
@@ -247,7 +252,8 @@ export function DayScreen({
             </button>
           )}
         </div>
-        {timerNote && <p className="hint">{timerNote}</p>}
+        )}
+        {!viewpoint && timerNote && <p className="hint">{timerNote}</p>}
         </div>
         {/* 備考は折りたたみ（最初は閉じている）。記入があれば見出しで分かるようにする。 */}
         <details className="day-progress-memo">

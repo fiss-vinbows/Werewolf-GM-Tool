@@ -11,6 +11,8 @@ import { HelpNote } from './HelpNote'
 import { AiCoNotice } from './AiCoNotice'
 import { VoteBoard } from './VoteBoard'
 import { SeatViewControls, useSeatView } from './SeatPlayerList'
+import { ViewpointVotePanel } from './ViewpointVotePanel'
+import { isViewpointSimpleVote } from '../domain/viewpoint'
 
 const ROLE_ORDER: RoleKey[] = ['wolf', 'madman', 'seer', 'medium', 'bodyguard', 'villager']
 
@@ -38,11 +40,14 @@ export function VoteScreen({
   const alivePlayers = game.players.filter((p) => p.alive)
   const rounds = game.voteRounds.filter((r) => r.day === game.day)
   const latestRoundResolved = rounds.length > 0 && rounds[rounds.length - 1].resolved
+  // プレイヤー目線で処刑者だけを記録するときは、投票ラウンドを始めない（処刑者の記録で確定済みのラウンドができる）。
+  const simpleVote = isViewpointSimpleVote(game)
 
   // 投票ラウンドはGMが「開始」を押さず、この画面に来た時点で自動的に開始する。
   // StrictModeでのeffect二重実行や連続レンダーで二重作成しないよう、日付単位でrefガードする。
   const autoStartedForDay = useRef<number | null>(null)
   useEffect(() => {
+    if (simpleVote) return
     if (rounds.length > 0) {
       autoStartedForDay.current = game.day
       return
@@ -56,13 +61,14 @@ export function VoteScreen({
       candidateIds: alivePlayers.map((p) => p.id),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rounds.length, game.day])
+  }, [rounds.length, game.day, simpleVote])
 
   return (
     <div className="screen">
       <AiCoNotice context="vote" />
+      <ViewpointVotePanel />
       {showBoard && rounds.length > 0 && <BrowserVoteBoard round={rounds[rounds.length - 1]} />}
-      {rounds.map((round, i) =>
+      {!simpleVote && rounds.map((round, i) =>
         // 投票の欄を別の場所に出しているとき（デスクトップ版）は、確定済みのラウンドの欄は出さない
         // （結果は記録と遺言の欄で分かる）。まだ確定していないラウンドは、AIの投票と確定の操作だけの小さい欄にする。
         hideVoteColumns && round.resolved ? null : (

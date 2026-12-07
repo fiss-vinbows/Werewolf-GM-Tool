@@ -65,7 +65,8 @@ export function buildTimeline(game: GameState): TimelineEntry[] {
     const parts = [...tally.entries()]
       .sort((a, b) => b[1].length - a[1].length)
       .map(([target, voters]) => `${name(target)}に${voters.length}票（${voters.map(name).join('・')}）`)
-    let text = `${ROUND_LABELS[round.kind]}：${parts.length > 0 ? parts.join('、') : '票なし'}`
+    // 処刑者だけを記録したラウンド（プレイヤー目線）は、票の内訳を出さない。
+    let text = round.executionOnly ? '処刑の発表' : `${ROUND_LABELS[round.kind]}：${parts.length > 0 ? parts.join('、') : '票なし'}`
     if (round.resolved) text += round.executedId ? ` → ${name(round.executedId)}を処刑` : ' → 処刑なし'
     entries.push({ day: round.day, order: after + 0.5, kind: 'vote', text })
   }

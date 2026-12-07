@@ -4,6 +4,7 @@
 //  ・夜は、自分の役職の行動（襲撃先・予言先・護衛先）をメモとして残し、朝にGMが発表した死亡者を入力する。
 //    自分の能力の結果は、昼に公表した（COボードで開示した）ものだけを記録する。
 //  ・役職が分からないので、勝敗は自動で判定しない（「勝敗・終了」でGMの発表を入力する）。AIプレイヤーは使えない。
+//  ・GMとしての進行（議論タイマーなど）は使わない。投票は、処刑者だけを記録するか、票も1つずつ記録するかを選べる。
 import { roleCountsFor, type GameState, type Player, type PlayerId, type RoleKey } from './types'
 
 export type ViewpointNoteKind = 'wolf' | 'seer' | 'medium' | 'guard'
@@ -16,8 +17,10 @@ export type ViewpointNote = {
 }
 
 // 目線モードの設定。playerId は「自分」（登録画面で選ぶまでは null）。
+// detailedVote：投票で票を1つずつ記録する（GMと同じ投票ボード）。省略・false なら処刑者だけを記録する。
 export type Viewpoint = {
   playerId: PlayerId | null
+  detailedVote?: boolean
 }
 
 export function isViewpointMode(game: Pick<GameState, 'meta'>): boolean {
@@ -27,6 +30,11 @@ export function isViewpointMode(game: Pick<GameState, 'meta'>): boolean {
 export function viewpointSelf(game: Pick<GameState, 'meta' | 'players'>): Player | undefined {
   const id = game.meta.viewpoint?.playerId
   return id ? game.players.find((p) => p.id === id) : undefined
+}
+
+// 目線モードで、投票を処刑者だけの記録にしているか。
+export function isViewpointSimpleVote(game: Pick<GameState, 'meta'>): boolean {
+  return !!game.meta.viewpoint && !game.meta.viewpoint.detailedVote
 }
 
 // 自分の役職でとる夜の行動の種類（なければ null）。霊媒はその日の処刑者が対象なので選ぶ必要はない。

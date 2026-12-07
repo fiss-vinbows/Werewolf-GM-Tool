@@ -10,7 +10,7 @@ import { ConfigScreen } from '@app/components/ConfigScreen'
 import { InfoScreen } from '@app/components/InfoScreen'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { isShownAlive } from '@app/domain/visibility'
-import { viewpointSelf } from '@app/domain/viewpoint'
+import { isViewpointSimpleVote, viewpointSelf } from '@app/domain/viewpoint'
 import { PlayerPanel } from './components/PlayerPanel'
 import { PanelResizer } from './components/PanelResizer'
 import { useDesktopUiStore, VOTE_BOARD_MIN_WIDTH } from './desktopUiStore'
@@ -67,7 +67,9 @@ export default function App() {
   const [view, setView] = useState<View>(() => viewForPhase(game.phase, game.finished))
   const savedPanelWidth = useDesktopUiStore((s) => s.playerPanelWidth)
   // 投票中は参加者欄が2列の投票ボードになるので、狭すぎないように広げて表示する。
-  const panelMinWidth = (game.phase === 'vote' || game.phase === 'execution') && !game.finished ? VOTE_BOARD_MIN_WIDTH : 0
+  // プレイヤー目線で処刑者だけを記録するときは、投票ボードを出さないので広げない。
+  const panelMinWidth =
+    (game.phase === 'vote' || game.phase === 'execution') && !game.finished && !isViewpointSimpleVote(game) ? VOTE_BOARD_MIN_WIDTH : 0
   const panelWidth = Math.max(savedPanelWidth, panelMinWidth)
 
   // 場面が進んだら（夜→次の日など）中央の画面も追従する。
@@ -88,7 +90,8 @@ export default function App() {
   }, [undo])
 
   // ブラウザ版と同じく、議論が終わるまで投票へ、昼の間は夜へ進めないようにする（誤操作防止）。
-  const voteUnlocked = game.phase !== 'setup' && (game.phase !== 'day' || game.discussionEnded)
+  // プレイヤー目線の記録モードでは議論タイマーを使わないので、昼からいつでも投票へ移れる。
+  const voteUnlocked = game.phase !== 'setup' && (game.phase !== 'day' || game.discussionEnded || !!game.meta.viewpoint)
   const nightUnlocked = game.phase === 'night' || game.finished
   const locked = (v: View) => (v === 'vote' ? !voteUnlocked : v === 'night' ? !nightUnlocked : false)
 

@@ -81,4 +81,34 @@ describe('プレイヤー目線の記録モード', () => {
     st().setViewpointNote(1, 'wolf', null)
     expect(st().game.viewpointNotes).toEqual([])
   })
+
+  it('処刑者だけを記録すると、今日のまだ確定していない投票を置き換えて処刑を確定する', () => {
+    st().setViewpointMode(true)
+    const ids = st().game.players.map((p) => p.id)
+    st().setViewpointSelf(ids[0])
+    st().setViewpointRole('villager')
+    st().completeRegistration()
+    // 票も記録しかけてから、処刑者だけの記録に切り替えた場合。
+    st().startVoteRound({ day: 1, kind: 'normal', aiOrder: null, candidateIds: ids })
+    st().recordViewpointExecution(ids[3])
+    const rounds = st().game.voteRounds.filter((r) => r.day === 1)
+    expect(rounds).toHaveLength(1)
+    expect(rounds[0]).toMatchObject({ executedId: ids[3], resolved: true, executionOnly: true, votes: [] })
+    expect(byId(ids[3]).alive).toBe(false)
+    expect(byId(ids[3]).death?.phase).toBe('execution')
+    expect(st().game.finished).toBe(false)
+    // 1つ戻ると、処刑の記録がなくなる。
+    st().undo()
+    expect(byId(ids[3]).alive).toBe(true)
+  })
+
+  it('処刑なしも記録でき、投票の記録のしかたは次の試合にも引き継ぐ', () => {
+    st().setViewpointMode(true)
+    st().recordViewpointExecution(null)
+    expect(st().game.voteRounds.at(-1)).toMatchObject({ executedId: null, resolved: true })
+    expect(st().game.players.every((p) => p.alive)).toBe(true)
+    st().setViewpointDetailedVote(true)
+    st().resetGame({ keepPlayers: true })
+    expect(st().game.meta.viewpoint).toEqual({ playerId: null, detailedVote: true })
+  })
 })

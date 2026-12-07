@@ -195,6 +195,8 @@ export type VoteRound = {
   // 自律の投票順（設定 aiVoteTiming が自律のとき）で、各AIが何番目に投票するかと、その理由（GM専用）。
   // 中央順のラウンド・旧データにはない。
   aiTiming?: AiVoteTiming[]
+  // プレイヤー目線の記録モードで、票を記録せず処刑者だけを記録したラウンド。
+  executionOnly?: boolean
 }
 
 export type AiVoteTiming = { aiId: PlayerId; slot: number; reason: string }

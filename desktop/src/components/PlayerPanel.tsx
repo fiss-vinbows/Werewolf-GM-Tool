@@ -8,6 +8,7 @@ import { comparePlayers, type PlayerSortMode } from '../playerOrder'
 import { useDesktopUiStore } from '../desktopUiStore'
 import { ToggleSwitch } from './ToggleSwitch'
 import { VoteBoard } from '@app/components/VoteBoard'
+import { isViewpointSimpleVote } from '@app/domain/viewpoint'
 
 const SORT_OPTIONS: { key: PlayerSortMode; label: string }[] = [
   { key: 'seat', label: '番号順' },
@@ -39,7 +40,11 @@ export function PlayerPanel() {
   // 昼（議論中）だけ、左の一覧でCO・結果を記録する。投票中のCOは投票画面で「何票目の後か」と一緒に記録する。
   const coMode = game.phase === 'day' && !game.finished
   // 投票中は、同じ名簿を左右に並べた投票ボードになる（左の「投票」ボタンを右の投票先へドラッグ）。
-  const voteRound = (game.phase === 'vote' || game.phase === 'execution') && !game.finished ? todayRound : undefined
+  // プレイヤー目線で処刑者だけを記録するときは票を記録しないので、投票ボードにしない。
+  const voteRound =
+    (game.phase === 'vote' || game.phase === 'execution') && !game.finished && !isViewpointSimpleVote(game) && !todayRound?.executionOnly
+      ? todayRound
+      : undefined
 
   // 名前の左に出す実役職の札。役職が未確定の人は空けて、名前の位置を揃える。
   const roleTag = (p: Player) =>

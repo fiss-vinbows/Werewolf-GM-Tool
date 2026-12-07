@@ -58,7 +58,7 @@ function createStateKeepingSettings(prev: GameState): GameState {
     dayTimerPlan: m.dayTimerPlan,
     runoffShortensNextDay: m.runoffShortensNextDay,
     // プレイヤー目線の記録モードは引き継ぐ（「自分」と役職は試合ごとに選び直す）。
-    viewpoint: m.viewpoint ? { playerId: null } : m.viewpoint,
+    viewpoint: m.viewpoint ? { ...m.viewpoint, playerId: null } : m.viewpoint,
   }
   // 短縮をかける前の時間を引き継ぐ（新しい試合の1日目には決選投票の短縮はかからない）。
   const durationMs = prev.dayTimer.baseMs ?? prev.dayTimer.durationMs
@@ -304,6 +304,10 @@ type GameStore = {
   setViewpointNote: (day: number, kind: ViewpointNoteKind, targetId: PlayerId | null) => void
   // 朝にGMが発表した、夜に死亡した人を記録して、翌日へ進む。
   finishViewpointNight: (deadIds: PlayerId[]) => void
+  // 投票の記録のしかた（true：票も1つずつ記録する／false：処刑者だけを記録する）。
+  setViewpointDetailedVote: (detailed: boolean) => void
+  // 処刑者だけを記録する（null なら処刑なし）。今日のまだ確定していない投票は、この記録に置き換える。
+  recordViewpointExecution: (executedId: PlayerId | null) => void
 
   // 参加者の表示名だけを残し、それ以外の登録・進行記録をすべて初期化する。
   resetKeepingNames: () => void
@@ -1177,7 +1181,7 @@ export const useGameStore = create<GameStore>()(
         set((s) => ({
           game: {
             ...s.game,
-            meta: { ...s.game.meta, viewpoint: { playerId } },
+            meta: { ...s.game.meta, viewpoint: { ...s.game.meta.viewpoint, playerId } },
             // 自分を選び直したら、役職も選び直す。
             players: s.game.players.map((p) => ({ ...p, actualRole: null })),
           },
@@ -1225,6 +1229,45 @@ export const useGameStore = create<GameStore>()(
               : p,
           )
           return { game: nextDayState({ ...s.game, players }) }
+        })
+      },
+
+      setViewpointDetailedVote: (detailed) => {
+        const vp = get().game.meta.viewpoint
+        if (!vp || !!vp.detailedVote === detailed) return
+        get().pushHistory(detailed ? '投票の票も記録する' : '投票は処刑者だけを記録する')
+        set((s) => ({ game: { ...s.game, meta: { ...s.game.meta, viewpoint: { ...vp, detailedVote: detailed } } } }))
+      },
+
+      recordViewpointExecution: (executedId) => {
+        const g0 = get().game
+        if (!g0.meta.viewpoint || g0.finished) return
+        if (executedId && !g0.players.some((p) => p.id === executedId && p.alive)) return
+        get().pushHistory('処刑の記録')
+        set((s) => {
+          const g = cloneState(s.game)
+          const day = g.day
+          // 今日のまだ確定していないラウンド（票を記録しかけたもの・決選投票）は、処刑者だけの記録に置き換える。
+          const pending = g.voteRounds.find((r) => r.day === day && !r.resolved)
+          g.voteRounds = g.voteRounds.filter((r) => !(r.day === day && !r.resolved))
+          g.voteRounds.push({
+            id: newEventId('round'),
+            day,
+            kind: pending?.kind ?? 'normal',
+            aiOrder: null,
+            votes: [],
+            candidateIds: pending?.candidateIds ?? g.players.filter((p) => p.alive).map((p) => p.id),
+            executedId,
+            resolved: true,
+            nextVoteOrder: 1,
+            executionOnly: true,
+          })
+          if (executedId) {
+            g.players = g.players.map((p) =>
+              p.id === executedId ? { ...p, alive: false, death: { day, phase: 'execution', trueCause: 'execution', publicCause: '処刑' } } : p,
+            )
+          }
+          return { game: g }
         })
       },
 
