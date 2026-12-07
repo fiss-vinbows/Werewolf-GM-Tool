@@ -137,7 +137,8 @@
   font-size: 0.78rem;
   white-space: nowrap;
   cursor: grab;
-  touch-action: none;
+  /* 縦のスクロールは通す（横へ動かし始めたら投票のドラッグ。touchScroll.ts）。 */
+  touch-action: pan-y;
   background: #e67e22;
   color: white;
   border: none;
@@ -292,8 +293,11 @@
 /* 投票ボードの名前：押したままにするとクイックCO。COしている人は、COした役職の色の枠で囲む。 */
 .dt-quickco {
   cursor: pointer;
-  touch-action: none;
+  /* 縦のスクロールは通す（押したままにしたらメニュー。touchScroll.ts）。 */
+  touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   border-radius: 4px;
   padding: 0 3px;
   border: 2px solid transparent;
@@ -308,9 +312,11 @@
 }
 
 /* 投票ボード：結果の開示の丸（名前の左右）と、もらった結果の並び。 */
-.dt-judge-dot {
+.judge-dot.dt-judge-dot {
   flex: none;
-  touch-action: none;
+  /* .judge-dot の touch-action: none を上書きし、縦のスクロールは通す。 */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
 }
 
 .dt-judge-history {
@@ -373,4 +379,73 @@
 .dt-vote-namegroup .dt-player-name {
   flex: 0 1 auto;
   min-width: 1.5em;
+}
+
+/* 投票先の「遺言」の文字は、名前を省くスマートフォンの幅でだけ出す。 */
+.dt-target-lastwords-mark {
+  display: none;
+}
+
+/* スマートフォン（幅600px以下）：左右に名前が並ぶと窮屈なので、余白と文字を詰める。
+   右の投票先には印や票が並ぶので、左の投票する人より広く取る。 */
+@media (max-width: 600px) {
+  .card:has(.dt-vote-board) {
+    padding: 8px 6px;
+  }
+  .dt-vote-head,
+  .dt-vote-row {
+    grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
+    column-gap: 3px;
+  }
+  .dt-vote-rows {
+    gap: 3px;
+  }
+  .dt-vote-voter,
+  .dt-vote-target {
+    padding: 3px 4px;
+  }
+  .dt-vote-target {
+    border-left-width: 3px;
+  }
+  .dt-vote-voter,
+  .dt-vote-target-head {
+    column-gap: 3px;
+  }
+  .dt-vote-board .dt-player-name {
+    font-size: 0.85rem;
+  }
+  .dt-vote-board .dt-tag {
+    padding: 1px 3px;
+  }
+  .dt-vote-board .dt-role-tag,
+  .dt-vote-voter .dt-role-tag {
+    min-width: 0;
+    font-size: 0.62rem;
+  }
+  .dt-vote-board .dt-seat {
+    min-width: 1.2em;
+    font-size: 0.75rem;
+  }
+  .dt-quickco {
+    padding: 0 1px;
+  }
+  .dt-vote-btn {
+    padding: 4px 5px;
+    font-size: 0.72rem;
+  }
+  .dt-vote-board .co-label {
+    font-size: 0.62rem;
+    padding: 0 3px;
+  }
+  /* 投票先の名前は省く（同じ行の左に出ている）。遺言中の人だけ「遺言」の札にして、遺言のCOに使えるようにする。 */
+  .dt-target-name:not(.dt-lastwords-name) {
+    display: none;
+  }
+  .dt-target-name-text {
+    display: none;
+  }
+  .dt-target-lastwords-mark {
+    display: inline;
+    font-size: 0.72rem;
+  }
 }

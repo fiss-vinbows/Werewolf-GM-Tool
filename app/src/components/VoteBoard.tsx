@@ -3,6 +3,7 @@ import { useGameStore } from '../store/gameStore'
 import { PlayerName } from './PlayerName'
 import { QuickCoMenu } from './QuickCoMenu'
 import { MediumResultMenu } from './MediumResultMenu'
+import { lockScrollIfHorizontal, startAfterHold } from './touchScroll'
 import { canSpeakDuringVote, isGivingLastWords } from '../domain/speech'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '../domain/types'
@@ -82,6 +83,8 @@ export function VoteBoard({
   function startDrag(e: React.PointerEvent<HTMLButtonElement>, voterId: PlayerId) {
     if (!editable || e.button !== 0) return
     e.preventDefault()
+    // スマートフォン：横へ動かし始めたら投票のドラッグ、縦ならスクロール（pointercancel で取りやめる）。
+    lockScrollIfHorizontal(e)
     const r = e.currentTarget.getBoundingClientRect()
     const x0 = r.left + r.width / 2
     const y0 = r.top + r.height / 2
@@ -141,12 +144,17 @@ export function VoteBoard({
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
+    // スマートフォンでは少し押したままにしてから始める（すぐ動かしたらスクロール）。
+    startAfterHold(e, (x0, y0) => beginJudgeDrag(speakerId, kind, result, label, color, x0, y0))
+  }
+
+  function beginJudgeDrag(speakerId: PlayerId, kind: JudgeKind, result: JudgeResult, label: string, color: string, x0: number, y0: number) {
     // 霊媒の対象は処刑された人に決まっているので、ドラッグではなく押しっぱなしのメニューで選ぶ。
     if (kind === 'medium' && (result === 'wolf' || result === 'not-wolf')) {
-      setMediumMenu({ speakerId, result, x: e.clientX, y: e.clientY })
+      setMediumMenu({ speakerId, result, x: x0, y: y0 })
       return
     }
-    setJudge({ speakerId, kind, result, label, color, x: e.clientX, y: e.clientY })
+    setJudge({ speakerId, kind, result, label, color, x: x0, y: y0 })
     const move = (ev: PointerEvent) => {
       setJudge((j) => (j ? { ...j, x: ev.clientX, y: ev.clientY } : j))
       setHoverJudge(judgeTargetAt(ev.clientX, ev.clientY, kind, speakerId))
@@ -290,7 +298,8 @@ export function VoteBoard({
         if (e.button !== 0) return
         e.preventDefault()
         e.stopPropagation()
-        setFlick({ playerId: p.id, x: e.clientX, y: e.clientY })
+        // スマートフォンでは少し押したままにしてからメニューを出す（すぐ動かしたらスクロール）。
+        startAfterHold(e, (x, y) => setFlick({ playerId: p.id, x, y }))
       },
     }
   }
@@ -370,11 +379,15 @@ export function VoteBoard({
                       遺言中の人は、文字の印の代わりに名前を黄色の点線の枠で囲む。 */}
                   <span
                     {...quickCoProps(p)}
-                    className={`${quickCoProps(p).className ?? 'dt-player-name'}${lastWords ? ' dt-lastwords-name' : ''}`}
+                    className={`${quickCoProps(p).className ?? 'dt-player-name'} dt-target-name${lastWords ? ' dt-lastwords-name' : ''}`}
                     title={lastWords ? `${p.displayName}（遺言中：押したままにすると遺言のCOを記録）` : quickCoProps(p).title}
                   >
-                    {p.displayName}
-                    {p.isAi && <span className="chip-ai">AI</span>}
+                    {/* スマートフォンでは名前を省き（同じ行の左に出ている）、遺言中の人だけ「遺言」と出す。 */}
+                    <span className="dt-target-name-text">
+                      {p.displayName}
+                      {p.isAi && <span className="chip-ai">AI</span>}
+                    </span>
+                    <span className="dt-target-lastwords-mark">遺言</span>
                   </span>
                   {coLabel(p)}
                   {suggestedBy(p) && (
