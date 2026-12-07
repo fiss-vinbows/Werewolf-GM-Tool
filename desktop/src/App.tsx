@@ -10,6 +10,7 @@ import { ConfigScreen } from '@app/components/ConfigScreen'
 import { InfoScreen } from '@app/components/InfoScreen'
 import { WINNER_LABELS, type GamePhase } from '@app/domain/types'
 import { isShownAlive } from '@app/domain/visibility'
+import { viewpointSelf } from '@app/domain/viewpoint'
 import { PlayerPanel } from './components/PlayerPanel'
 import { PanelResizer } from './components/PanelResizer'
 import { useDesktopUiStore, VOTE_BOARD_MIN_WIDTH } from './desktopUiStore'
@@ -96,6 +97,9 @@ export default function App() {
   const status = game.finished
     ? `終了（${game.winner ? WINNER_LABELS[game.winner] : ''}）`
     : `${game.day}日目・${PHASE_LABELS[game.phase]}`
+  // プレイヤー目線の記録モードでは、誰の目線かを出す。
+  const self = viewpointSelf(game)
+  const viewpointLabel = game.meta.viewpoint ? `プレイヤー目線（${self?.displayName ?? '自分を未選択'}）` : null
 
   return (
     <div className="dt-app">
@@ -105,6 +109,7 @@ export default function App() {
         <span className="dt-status">
           生存 {aliveCount}/{game.players.length}
         </span>
+        {viewpointLabel && <span className="dt-status dt-viewpoint-status">{viewpointLabel}</span>}
         <nav className="dt-progress">
           {PROGRESS_VIEWS.map((v) => (
             <button
@@ -139,7 +144,7 @@ export default function App() {
 
         <main className="dt-panel dt-center">
           {view === 'roster' && <RosterScreen onApplied={() => setView('players')} />}
-          {view === 'players' && <PlayersScreen onRegistered={() => setView('day')} hideNameTable />}
+          {view === 'players' && <PlayersScreen onRegistered={() => setView('day')} hideNameTable allowViewpoint />}
           {view === 'day' && (
             <DayScreen
               hideCoBoard

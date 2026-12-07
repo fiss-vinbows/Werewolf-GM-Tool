@@ -14,13 +14,24 @@ import { useRosterStore } from '../store/rosterStore'
 import { emptySeatName, isEmptySeatName, type RosterMember } from '../domain/roster'
 import { useState } from 'react'
 import { WheelField } from './WheelField'
+import { ViewpointSetup } from './ViewpointSetup'
+import { LabeledToggle, SettingRow } from './SettingRow'
 
 // 「未確認を村人にする」は、それより前の段階（人狼→妖狐→予言者→霊媒師→狩人→狂人）が
 // すべて確定してから使えるようにする（役職確認順の途中で村人に丸められないようにする）。
 const ROLES_BEFORE_VILLAGER: RoleKey[] = ['wolf', 'fox', 'seer', 'medium', 'bodyguard', 'madman']
 
 // hideNameTable：表示名・AIの表を出さない（デスクトップ版。名前は参加者名簿、AIは名簿のAIの切り替えで決める）。
-export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegistered?: () => void; hideNameTable?: boolean }) {
+// allowViewpoint：GMとしての記録か、プレイヤー目線の記録かを選べるようにする（デスクトップ版）。
+export function PlayersScreen({
+  onRegistered,
+  hideNameTable = false,
+  allowViewpoint = false,
+}: {
+  onRegistered?: () => void
+  hideNameTable?: boolean
+  allowViewpoint?: boolean
+}) {
   const game = useGameStore((s) => s.game)
   const setPlayerCount = useGameStore((s) => s.setPlayerCount)
   const setPlayerName = useGameStore((s) => s.setPlayerName)
@@ -31,6 +42,8 @@ export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegis
   const [pendingClearSeats, setPendingClearSeats] = useState(false)
   const fillUnassignedAsVillager = useGameStore((s) => s.fillUnassignedAsVillager)
   const completeRegistration = useGameStore((s) => s.completeRegistration)
+  const setViewpointMode = useGameStore((s) => s.setViewpointMode)
+  const viewpoint = !!game.meta.viewpoint
 
   const rosterMembers = useRosterStore((s) => s.members)
   // 名簿からタップで選ぶときの候補（人間の出席者 → AI → 欠席者の順に表示）
@@ -67,6 +80,23 @@ export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegis
 
   return (
     <div className="screen">
+      {(allowViewpoint || viewpoint) && (
+        <section className="card">
+          <SettingRow
+            label="記録のしかた"
+            help="GMとして全員の役職を登録して記録するか、参加者の1人として自分に分かることだけを記録するかを選びます。プレイヤー目線では、ほかの人の役職は表示されず、夜は自分の行動のメモと朝の発表（夜の死亡者）を入力します。勝敗は自動で判定しないので「勝敗・終了」で入力してください。AIプレイヤーは使えません。切り替えると実役職の割り振りはやり直しになります。"
+            helpId="players-viewpoint"
+          >
+            <LabeledToggle
+              off="GMとして"
+              on="プレイヤー目線"
+              checked={viewpoint}
+              onChange={(on) => game.phase === 'setup' && setViewpointMode(on)}
+            />
+          </SettingRow>
+          {game.phase !== 'setup' && <p className="hint">記録のしかたは登録完了前だけ変えられます。</p>}
+        </section>
+      )}
       <section className="card">
         <h2>プレイヤー登録（{game.players.length}人）</h2>
         <p>
@@ -187,6 +217,9 @@ export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegis
         )}
       </section>
 
+      {viewpoint ? (
+        game.phase === 'setup' && <ViewpointSetup onRegistered={onRegistered} />
+      ) : (
       <section className="card">
         <h2>実役職の割り振り</h2>
         <RoleBoard />
@@ -218,6 +251,7 @@ export function PlayersScreen({ onRegistered, hideNameTable = false }: { onRegis
           </p>
         )}
       </section>
+      )}
     </div>
   )
 }

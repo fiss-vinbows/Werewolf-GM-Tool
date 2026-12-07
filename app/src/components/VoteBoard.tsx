@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { PlayerName } from './PlayerName'
 import { QuickCoMenu } from './QuickCoMenu'
@@ -8,6 +8,19 @@ import { canSpeakDuringVote, isGivingLastWords } from '../domain/speech'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, type Player, type PlayerId, type RoleKey, type VoteRound } from '../domain/types'
 import './VoteBoard.css'
+
+// スマートフォンの幅（600px以下）か。詰めた表示に切り替えるのに使う。
+const NARROW_QUERY = '(max-width: 600px)'
+function useNarrowScreen(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      const mq = window.matchMedia(NARROW_QUERY)
+      mq.addEventListener('change', fn)
+      return () => mq.removeEventListener('change', fn)
+    },
+    () => window.matchMedia(NARROW_QUERY).matches,
+  )
+}
 
 // 投票ボード（デスクトップ版の投票中の参加者欄。ブラウザ版でも設定「投票ボード」で投票タブに出せる）。
 // 同じ名簿を左右に並べ、左の名簿の右側にある「投票」ボタンを、
@@ -31,6 +44,7 @@ export function VoteBoard({
   showSeatNumbers,
   hideTrueRoles = false,
   renderLead,
+  compact = false,
 }: {
   round: VoteRound
   // 並べ替え済みの全参加者（左右とも同じ順で並べる）。
@@ -40,7 +54,12 @@ export function VoteBoard({
   hideTrueRoles?: boolean
   // 左の名簿の名前の左に出す内容（実役職の札）。
   renderLead?: (p: Player) => ReactNode
+  // 詰めた表示にする（デスクトップ版の参加者欄）。右の投票先は票数だけにし、CO・結果などは左の名前の右に出す。
+  // 票を入れた人の札は省き、「○票」を押している間だけ出す。スマートフォンの幅では指定がなくてもこの表示にする。
+  compact?: boolean
 }) {
+  const narrow = useNarrowScreen()
+  const isCompact = compact || narrow
   const game = useGameStore((s) => s.game)
   const castVote = useGameStore((s) => s.castVote)
   const removeVote = useGameStore((s) => s.removeVote)
@@ -308,7 +327,7 @@ export function VoteBoard({
   const roleColor = (p: Player) => (p.actualRole ? ROLE_COLORS[p.actualRole] : 'var(--btn-border)')
 
   return (
-    <div className="dt-vote-board">
+    <div className={`dt-vote-board${isCompact ? ' dt-vote-compact' : ''}`}>
       <div className="dt-vote-head">
         <span>投票する人</span>
         <span />

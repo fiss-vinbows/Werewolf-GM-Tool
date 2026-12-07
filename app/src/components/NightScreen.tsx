@@ -6,22 +6,27 @@ import { RoleRoster } from './RoleRoster'
 import { HelpNote } from './HelpNote'
 import { NightResultMatrix } from './NightResultMatrix'
 import { SeatPlayerList, SeatViewControls, useSeatView } from './SeatPlayerList'
+import { ViewpointNightScreen } from './ViewpointNightScreen'
+import { isViewpointMode } from '../domain/viewpoint'
 
 // hideRoleRoster：デスクトップ版のように、実役職を別の場所（左の参加者欄）で見られるときは、ここの実役職一覧を出さない。
 // resultMatrix：予言・霊媒結果の履歴を、公表結果の履歴と同じ見た目の表（役職ごとの行×日ごとの列）にする（デスクトップ版）。
 // seatList：実役職一覧の代わりに、デスクトップ版の左の参加者欄と同じ1人1行の一覧を出す
 // （ブラウザ版の設定「夜の画面をデスクトップ版に合わせる」）。
-export function NightScreen({
-  onNextDay,
-  hideRoleRoster = false,
-  resultMatrix = false,
-  seatList = false,
-}: {
+type NightScreenProps = {
   onNextDay?: () => void
   hideRoleRoster?: boolean
   resultMatrix?: boolean
   seatList?: boolean
-}) {
+}
+
+// プレイヤー目線の記録モードでは、自分の行動のメモと朝の発表だけを入力する画面にする。
+export function NightScreen(props: NightScreenProps) {
+  const viewpoint = useGameStore((s) => isViewpointMode(s.game))
+  return viewpoint ? <ViewpointNightScreen onNextDay={props.onNextDay} /> : <GmNightScreen {...props} />
+}
+
+function GmNightScreen({ onNextDay, hideRoleRoster = false, resultMatrix = false, seatList = false }: NightScreenProps) {
   const game = useGameStore((s) => s.game)
   const setSeerAction = useGameStore((s) => s.setSeerAction)
   const skipSeerAction = useGameStore((s) => s.skipSeerAction)

@@ -33,6 +33,9 @@ export function PlayerPanel() {
   const todayRound = [...game.voteRounds].reverse().find((r) => r.day === game.day)
 
   const aliveWolves = alive.filter((p) => p.actualRole === 'wolf').length
+  // プレイヤー目線の記録モード：自分以外の役職は分からない（人狼の数も出さない）。自分の行は札の枠で示す。
+  const viewpoint = !!game.meta.viewpoint
+  const selfId = game.meta.viewpoint?.playerId ?? null
   // 昼（議論中）だけ、左の一覧でCO・結果を記録する。投票中のCOは投票画面で「何票目の後か」と一緒に記録する。
   const coMode = game.phase === 'day' && !game.finished
   // 投票中は、同じ名簿を左右に並べた投票ボードになる（左の「投票」ボタンを右の投票先へドラッグ）。
@@ -42,9 +45,9 @@ export function PlayerPanel() {
   const roleTag = (p: Player) =>
     hideRoles ? null : (
       <span
-        className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}`}
+        className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}${p.id === selfId ? ' dt-role-tag-self' : ''}`}
         style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined}
-        title="実役職"
+        title={p.id === selfId ? '自分の役職' : viewpoint ? (p.actualRole ? '分かっている役職' : '分からない役職') : '実役職'}
       >
         {p.actualRole ? roleName(p.actualRole) : '－'}
       </span>
@@ -67,7 +70,7 @@ export function PlayerPanel() {
       <div className="dt-panel-sub">
         <p className="dt-summary">
           生存 {alive.length}/{players.length}
-          {!hideRoles && game.phase !== 'setup' && <>　（うち{roleName('wolf')} {aliveWolves}）</>}
+          {!hideRoles && !viewpoint && game.phase !== 'setup' && <>　（うち{roleName('wolf')} {aliveWolves}）</>}
         </p>
         <div className="dt-sort" role="group" aria-label="並べ方">
           {SORT_OPTIONS.map((o) => (
@@ -102,6 +105,7 @@ export function PlayerPanel() {
           showSeatNumbers={ui.showSeatNumbers}
           hideTrueRoles={hideRoles}
           renderLead={roleTag}
+          compact
         />
       ) : (
         <SeatPlayerList players={players} showSeatNumbers={ui.showSeatNumbers} renderLead={roleTag} />

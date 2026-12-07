@@ -5,6 +5,7 @@ import { dayTimerUntouched, plannedDayTimer } from '../domain/dayTimerPlan'
 import { SUPPORTED_PLAYER_COUNTS, foxCountsAsHuman, roleCountsFor, type SupportedPlayerCount, type Winner } from '../domain/types'
 import { validateRoleAssignment } from '../domain/roleValidation'
 import { emptySeatName } from '../domain/roster'
+import { viewpointSetupProblem, type ViewpointNoteKind } from '../domain/viewpoint'
 import { claimResultsFor, pendingAiResultNotices, undisclosedTrueResults } from '../domain/ai/coPlan'
 import { buildAiView } from '../domain/ai/view'
 import { canSpeak, isGivingLastWords } from '../domain/speech'
@@ -56,6 +57,8 @@ function createStateKeepingSettings(prev: GameState): GameState {
     foxCountsAsHuman: m.foxCountsAsHuman,
     dayTimerPlan: m.dayTimerPlan,
     runoffShortensNextDay: m.runoffShortensNextDay,
+    // プレイヤー目線の記録モードは引き継ぐ（「自分」と役職は試合ごとに選び直す）。
+    viewpoint: m.viewpoint ? { playerId: null } : m.viewpoint,
   }
   // 短縮をかける前の時間を引き継ぐ（新しい試合の1日目には決選投票の短縮はかからない）。
   const durationMs = prev.dayTimer.baseMs ?? prev.dayTimer.durationMs
@@ -142,8 +145,26 @@ function withRule(meta: GameState['meta'], rule?: { foxCountsAsHuman: boolean })
   return rule ? { ...meta, foxCountsAsHuman: rule.foxCountsAsHuman, updatedAt: new Date().toISOString() } : meta
 }
 
+// 翌日の昼へ進めた状態。ゲーム全体の投票通し番号・議論終了フラグは日をまたぐとリセットする。
+// 翌日の議論タイマーはまだ開始していないので、一時停止区間として記録し続ける
+// （夜フェイズの処理時間がCO・公表結果の「経過時間」に混ざらないようにする）。
+function nextDayState(g: GameState): GameState {
+  const now = new Date().toISOString()
+  return {
+    ...g,
+    day: g.day + 1,
+    phase: 'day',
+    voteEventCounter: 0,
+    discussionEnded: false,
+    // 日数ごとの持ち時間・決選投票の翌日の短縮をかけた時間にする（設定がなければ前の日の時間を引き継ぐ）。
+    dayTimer: plannedDayTimer(g, g.day + 1),
+    pauseIntervals: openPauseIfNeeded(g.pauseIntervals, now),
+  }
+}
+
 function applyAutoWin(g: GameState): GameState {
-  if (g.finished) return g
+  // プレイヤー目線の記録モードでは役職が分からないので、自動では判定しない（GMの発表を「勝敗・終了」で入力する）。
+  if (g.finished || g.meta.viewpoint) return g
   const winner = computeWinner(g.players, foxCountsAsHuman(g.meta))
   if (!winner) return g
   return { ...g, finished: true, winner, phase: 'finished' }
@@ -271,6 +292,18 @@ type GameStore = {
   setWolfAction: (input: { day: number; targetId: PlayerId }) => void
 
   finishGame: (winner: Winner) => void
+
+  // プレイヤー目線の記録モード（domain/viewpoint.ts）。登録完了前だけ切り替え・設定できる。
+  setViewpointMode: (on: boolean) => void
+  setViewpointSelf: (playerId: PlayerId | null) => void
+  // 自分の役職を決める（仲間の人狼の選択は消える）。
+  setViewpointRole: (role: RoleKey | null) => void
+  // 自分が人狼のとき、仲間の人狼を選ぶ・外す。
+  toggleViewpointWolfMate: (playerId: PlayerId) => void
+  // 自分の夜の行動のメモ（targetId が null なら消す）。
+  setViewpointNote: (day: number, kind: ViewpointNoteKind, targetId: PlayerId | null) => void
+  // 朝にGMが発表した、夜に死亡した人を記録して、翌日へ進む。
+  finishViewpointNight: (deadIds: PlayerId[]) => void
 
   // 参加者の表示名だけを残し、それ以外の登録・進行記録をすべて初期化する。
   resetKeepingNames: () => void
@@ -500,6 +533,13 @@ export const useGameStore = create<GameStore>()(
       },
 
       completeRegistration: () => {
+        // プレイヤー目線の記録モード：自分（と仲間の人狼）の役職だけで始める。ほかの人の役職は未確定のまま。
+        if (get().game.meta.viewpoint) {
+          if (viewpointSetupProblem(get().game)) return false
+          get().pushHistory('登録完了・1日目開始')
+          set((s) => ({ game: { ...s.game, day: 1, phase: 'day', day1WhiteNotice: null, dayTimer: plannedDayTimer(s.game, 1) } }))
+          return true
+        }
         const projectedPlayers = get().game.players.map((p) => (p.actualRole ? p : { ...p, actualRole: 'villager' as RoleKey }))
         if (!validateRoleAssignment(projectedPlayers).valid) return false
         get().pushHistory('登録完了・1日目開始')
@@ -523,21 +563,7 @@ export const useGameStore = create<GameStore>()(
         // ゲーム全体の投票通し番号・議論終了フラグは日をまたぐとリセットする。
         // 翌日の議論タイマーはまだ開始していないので、一時停止区間として記録し続ける
         // （夜フェイズの処理時間がCO・公表結果の「経過時間」に混ざらないようにする）。
-        set((s) => {
-          const now = new Date().toISOString()
-          return {
-            game: {
-              ...s.game,
-              day: s.game.day + 1,
-              phase: 'day',
-              voteEventCounter: 0,
-              discussionEnded: false,
-              // 日数ごとの持ち時間・決選投票の翌日の短縮をかけた時間にする（設定がなければ前の日の時間を引き継ぐ）。
-              dayTimer: plannedDayTimer(s.game, s.game.day + 1),
-              pauseIntervals: openPauseIfNeeded(s.game.pauseIntervals, now),
-            },
-          }
-        })
+        set((s) => ({ game: nextDayState(s.game) }))
       },
 
       // 議論タイマーが0になった、または「議論を切り上げる」ボタンが押されたときに呼ぶ。
@@ -1128,6 +1154,77 @@ export const useGameStore = create<GameStore>()(
           }
           // 護衛によって蘇生される可能性があるため、勝敗判定は狩人の護衛処理の確定後に行う。
           return { game: g }
+        })
+      },
+
+      setViewpointMode: (on) => {
+        if (get().game.phase !== 'setup') return
+        get().pushHistory(on ? 'プレイヤー目線の記録にする' : 'GMとしての記録にする')
+        set((s) => ({
+          game: {
+            ...s.game,
+            // 切り替えたら、実役職の割り振りはやり直す。
+            meta: { ...s.game.meta, viewpoint: on ? { playerId: null } : null },
+            players: s.game.players.map((p) => ({ ...p, actualRole: null })),
+            day1WhiteNotice: null,
+          },
+        }))
+      },
+
+      setViewpointSelf: (playerId) => {
+        if (get().game.phase !== 'setup' || !get().game.meta.viewpoint) return
+        get().pushHistory('自分の選択')
+        set((s) => ({
+          game: {
+            ...s.game,
+            meta: { ...s.game.meta, viewpoint: { playerId } },
+            // 自分を選び直したら、役職も選び直す。
+            players: s.game.players.map((p) => ({ ...p, actualRole: null })),
+          },
+        }))
+      },
+
+      setViewpointRole: (role) => {
+        const selfId = get().game.meta.viewpoint?.playerId
+        if (get().game.phase !== 'setup' || !selfId) return
+        get().pushHistory('自分の役職の選択')
+        set((s) => ({
+          game: { ...s.game, players: s.game.players.map((p) => ({ ...p, actualRole: p.id === selfId ? role : null })) },
+        }))
+      },
+
+      toggleViewpointWolfMate: (playerId) => {
+        const g = get().game
+        const selfId = g.meta.viewpoint?.playerId
+        const self = g.players.find((p) => p.id === selfId)
+        if (g.phase !== 'setup' || !self || self.actualRole !== 'wolf' || playerId === self.id) return
+        get().pushHistory('仲間の人狼の選択')
+        set((s) => ({
+          game: {
+            ...s.game,
+            players: s.game.players.map((p) => (p.id === playerId ? { ...p, actualRole: p.actualRole === 'wolf' ? null : 'wolf' } : p)),
+          },
+        }))
+      },
+
+      setViewpointNote: (day, kind, targetId) => {
+        get().pushHistory('自分の夜の行動のメモ')
+        set((s) => {
+          const others = (s.game.viewpointNotes ?? []).filter((n) => !(n.day === day && n.kind === kind))
+          return { game: { ...s.game, viewpointNotes: targetId ? [...others, { day, kind, targetId }] : others } }
+        })
+      },
+
+      finishViewpointNight: (deadIds) => {
+        get().pushHistory('朝の発表・翌日へ進行')
+        set((s) => {
+          const day = s.game.day
+          const players = s.game.players.map((p) =>
+            deadIds.includes(p.id) && p.alive
+              ? { ...p, alive: false, death: { day, phase: 'night' as const, trueCause: 'other' as const, publicCause: '夜に死亡' } }
+              : p,
+          )
+          return { game: nextDayState({ ...s.game, players }) }
         })
       },
 

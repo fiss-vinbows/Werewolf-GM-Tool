@@ -1,4 +1,5 @@
 // 人狼GM記録ツール ドメイン型定義
+import type { Viewpoint, ViewpointNote } from './viewpoint'
 // 仕様プラン v0.28 の第1段階（GM用記録ツール）を対象とする。
 
 export type RoleKey =
@@ -290,6 +291,8 @@ export type GameMeta = {
   dayTimerPlan?: number[]
   // 決選投票があった日の翌日は、議論タイマーの持ち時間を1分減らす。古い保存データにはない（未設定は減らさない）。
   runoffShortensNextDay?: boolean
+  // プレイヤー目線の記録モード（デスクトップ版。domain/viewpoint.ts）。未設定・null はGMとしての記録。
+  viewpoint?: Viewpoint | null
 }
 
 export type Day1WhiteNoticeMode = 'auto' | 'manual'
@@ -350,6 +353,8 @@ export type GameState = {
   aiNightDecisions?: AiNightDecision[]
   // 遺言で人狼・狂人をCOした人が、まだ分かっていない仲間へ勧めた襲撃先（2026-12-06）。旧データには存在しない。
   attackSuggestions?: AttackSuggestion[]
+  // プレイヤー目線の記録モードで、自分の夜の行動のメモ（結果は持たない）。旧データ・GMの記録にはない。
+  viewpointNotes?: ViewpointNote[]
 }
 
 // 遺言での推奨襲撃先。その日の夜の画面で、人狼の襲撃の参考として表示する。

@@ -1,0 +1,53 @@
+// プレイヤー目線の記録モード（デスクトップ版）。
+// GMではなく参加者の1人として遊びながら、その人に分かることだけを記録する。
+//  ・自分の実役職だけを登録する（人狼なら仲間の人狼も分かる）。ほかの人の実役職は登録しない。
+//  ・夜は、自分の役職の行動（襲撃先・予言先・護衛先）をメモとして残し、朝にGMが発表した死亡者を入力する。
+//    自分の能力の結果は、昼に公表した（COボードで開示した）ものだけを記録する。
+//  ・役職が分からないので、勝敗は自動で判定しない（「勝敗・終了」でGMの発表を入力する）。AIプレイヤーは使えない。
+import { roleCountsFor, type GameState, type Player, type PlayerId, type RoleKey } from './types'
+
+export type ViewpointNoteKind = 'wolf' | 'seer' | 'medium' | 'guard'
+
+// 自分の夜の行動のメモ（結果は持たない）。
+export type ViewpointNote = {
+  day: number
+  kind: ViewpointNoteKind
+  targetId: PlayerId
+}
+
+// 目線モードの設定。playerId は「自分」（登録画面で選ぶまでは null）。
+export type Viewpoint = {
+  playerId: PlayerId | null
+}
+
+export function isViewpointMode(game: Pick<GameState, 'meta'>): boolean {
+  return !!game.meta.viewpoint
+}
+
+export function viewpointSelf(game: Pick<GameState, 'meta' | 'players'>): Player | undefined {
+  const id = game.meta.viewpoint?.playerId
+  return id ? game.players.find((p) => p.id === id) : undefined
+}
+
+// 自分の役職でとる夜の行動の種類（なければ null）。霊媒はその日の処刑者が対象なので選ぶ必要はない。
+export function viewpointNoteKind(role: RoleKey | null | undefined): ViewpointNoteKind | null {
+  if (role === 'wolf') return 'wolf'
+  if (role === 'seer') return 'seer'
+  if (role === 'medium') return 'medium'
+  if (role === 'bodyguard') return 'guard'
+  return null
+}
+
+// 登録を完了できるか。できなければ理由を返す。
+export function viewpointSetupProblem(game: Pick<GameState, 'meta' | 'players'>): string | null {
+  const self = viewpointSelf(game)
+  if (!self) return '「自分」を選んでください。'
+  if (!self.actualRole) return '自分の役職を選んでください。'
+  if (game.players.some((p) => p.isAi)) return 'AIプレイヤーがいる間は、プレイヤー目線で記録できません。'
+  if (self.actualRole === 'wolf') {
+    const need = roleCountsFor(game.players.length).wolf - 1
+    const mates = game.players.filter((p) => p.id !== self.id && p.actualRole === 'wolf').length
+    if (mates !== need) return `仲間の人狼を${need}人選んでください（今は${mates}人）。`
+  }
+  return null
+}

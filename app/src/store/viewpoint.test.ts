@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useGameStore } from './gameStore'
+import { createInitialGameState } from '../domain/factory'
+import { viewpointSetupProblem } from '../domain/viewpoint'
+
+const st = () => useGameStore.getState()
+const byId = (id: string) => st().game.players.find((p) => p.id === id)!
+
+// 13人村の準備中の試合（実役職は未登録）。
+function setup13() {
+  const g = createInitialGameState()
+  g.players = g.players.map((p) => ({ ...p, actualRole: null, isAi: false }))
+  useGameStore.setState({ game: g })
+}
+
+describe('プレイヤー目線の記録モード', () => {
+  beforeEach(setup13)
+
+  it('目線モードにすると実役職の割り振りが消え、自分と役職を選ぶまで登録を完了できない', () => {
+    useGameStore.setState({ game: { ...st().game, players: st().game.players.map((p) => ({ ...p, actualRole: 'villager' })) } })
+    st().setViewpointMode(true)
+    expect(st().game.players.every((p) => p.actualRole === null)).toBe(true)
+    expect(st().completeRegistration()).toBe(false)
+    const me = st().game.players[0].id
+    st().setViewpointSelf(me)
+    expect(viewpointSetupProblem(st().game)).toMatch('役職')
+    st().setViewpointRole('seer')
+    expect(st().completeRegistration()).toBe(true)
+    expect(st().game.phase).toBe('day')
+    // 自分以外の役職は未確定のまま（村人で埋めない）。
+    expect(st().game.players.filter((p) => p.actualRole !== null).map((p) => p.id)).toEqual([me])
+  })
+
+  it('人狼なら仲間の人狼を人数分選ぶまで登録を完了できない', () => {
+    st().setViewpointMode(true)
+    const [me, a, b] = st().game.players.map((p) => p.id)
+    st().setViewpointSelf(me)
+    st().setViewpointRole('wolf')
+    st().toggleViewpointWolfMate(a)
+    expect(viewpointSetupProblem(st().game)).toMatch('仲間の人狼')
+    st().toggleViewpointWolfMate(b)
+    expect(viewpointSetupProblem(st().game)).toBeNull()
+    // 役職を選び直すと、仲間の選択は消える。
+    st().setViewpointRole('madman')
+    expect(byId(a).actualRole).toBeNull()
+  })
+
+  it('AIプレイヤーがいると登録を完了できない', () => {
+    st().setViewpointMode(true)
+    const me = st().game.players[0].id
+    st().setViewpointSelf(me)
+    st().setViewpointRole('villager')
+    useGameStore.setState({ game: { ...st().game, players: st().game.players.map((p, i) => (i === 3 ? { ...p, isAi: true } : p)) } })
+    expect(viewpointSetupProblem(st().game)).toMatch('AI')
+    expect(st().completeRegistration()).toBe(false)
+  })
+
+  it('朝の発表で夜の死亡者を記録して翌日へ進み、勝敗は自動で決めない', () => {
+    st().setViewpointMode(true)
+    const ids = st().game.players.map((p) => p.id)
+    st().setViewpointSelf(ids[0])
+    st().setViewpointRole('villager')
+    st().completeRegistration()
+    useGameStore.setState({ game: { ...st().game, phase: 'night' } })
+    st().setViewpointNote(1, 'seer', ids[4])
+    st().finishViewpointNight([ids[5]])
+    expect(st().game.day).toBe(2)
+    expect(st().game.phase).toBe('day')
+    expect(byId(ids[5]).alive).toBe(false)
+    expect(byId(ids[5]).death?.phase).toBe('night')
+    // 人狼の役職が登録されていなくても、村人陣営の勝ちにはならない。
+    expect(st().game.finished).toBe(false)
+    expect(st().game.viewpointNotes).toEqual([{ day: 1, kind: 'seer', targetId: ids[4] }])
+  })
+
+  it('同じ夜の同じ行動のメモは上書きし、null で消す', () => {
+    const [, a, b] = st().game.players.map((p) => p.id)
+    st().setViewpointNote(1, 'wolf', a)
+    st().setViewpointNote(1, 'wolf', b)
+    expect(st().game.viewpointNotes).toEqual([{ day: 1, kind: 'wolf', targetId: b }])
+    st().setViewpointNote(1, 'wolf', null)
+    expect(st().game.viewpointNotes).toEqual([])
+  })
+})

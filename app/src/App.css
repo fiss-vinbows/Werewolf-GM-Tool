@@ -1569,3 +1569,12 @@ html.no-text-select * {
   user-select: none !important;
   -webkit-touch-callout: none !important;
 }
+
+/* プレイヤー目線の記録モード：自分の役職を選ぶボタン（選んだ役職は役職の色で塗る）。 */
+.viewpoint-role {
+  border: 2px solid var(--role-color);
+}
+.viewpoint-role.on {
+  background: var(--role-color);
+  color: white;
+}

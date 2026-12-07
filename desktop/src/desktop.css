@@ -315,3 +315,14 @@ body.dt-resizing {
   text-decoration: line-through;
 }
 
+
+/* プレイヤー目線の記録モード：自分の行の役職の札を白い枠で囲み、見出しに誰の目線かを出す。 */
+.dt-role-tag-self {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.dt-viewpoint-status {
+  color: #e0c040;
+  font-weight: 600;
+}
