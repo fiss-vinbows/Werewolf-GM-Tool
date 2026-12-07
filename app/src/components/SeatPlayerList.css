@@ -110,3 +110,15 @@
   gap: 4px;
   padding: 6px;
 }
+
+/* プレイヤー目線の記録モード：自分の役職の札は枠で示す。 */
+.dt-role-tag-self {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+/* プレイヤー目線：自分の能力で分かった結果の札（実役職と見分けるため点線の枠）。 */
+.dt-role-tag-known {
+  outline: 1px dashed rgba(255, 255, 255, 0.8);
+  outline-offset: -3px;
+}

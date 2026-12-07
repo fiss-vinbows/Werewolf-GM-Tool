@@ -67,7 +67,8 @@ export function VoteScreen({
     <div className="screen">
       <AiCoNotice context="vote" />
       <ViewpointVotePanel />
-      {showBoard && rounds.length > 0 && <BrowserVoteBoard round={rounds[rounds.length - 1]} />}
+      {/* 処刑者だけを記録するとき（プレイヤー目線）は票を記録しないので、投票ボードは出さない。 */}
+      {showBoard && !simpleVote && rounds.length > 0 && <BrowserVoteBoard round={rounds[rounds.length - 1]} />}
       {!simpleVote && rounds.map((round, i) =>
         // 投票の欄を別の場所に出しているとき（デスクトップ版）は、確定済みのラウンドの欄は出さない
         // （結果は記録と遺言の欄で分かる）。まだ確定していないラウンドは、AIの投票と確定の操作だけの小さい欄にする。

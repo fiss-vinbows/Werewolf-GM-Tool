@@ -5,30 +5,51 @@ import { comparePlayers, type PlayerSortMode } from '../domain/playerOrder'
 import { PlayerName } from './PlayerName'
 import { SeerMarks } from './SeerMarks'
 import { ROLE_COLORS } from '../domain/roleColors'
-import { DEFAULT_ROLE_NAMES, type Player, type RoleKey } from '../domain/types'
+import { DEFAULT_ROLE_NAMES, type GameState, type Player, type RoleKey } from '../domain/types'
 import { isShownAlive } from '../domain/visibility'
+import { viewpointKnowledge } from '../domain/viewpoint'
+import { formatWolfResult } from '../domain/resultLabel'
 import './SeatPlayerList.css'
 
 // ブラウザ版で、席順の一覧（昼のクイックCO表示・投票ボード・夜の一覧）に共通の「実役職の表示」と「並べ方」。
 // 実役職を隠しているときに役職順で並べると役職が分かってしまうので、番号順に固定する。
+// 名前の左に出す実役職の札（ブラウザ版・デスクトップ版で共通）。役職が未確定の人は空けて、名前の位置を揃える。
+// プレイヤー目線の記録モードでは、自分の札を枠で示し、自分の能力（予言・霊媒・初日白）で分かった結果を点線の枠の札で出す。
+export function RoleTag({ game, player: p }: { game: GameState; player: Player }) {
+  const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+  const viewpoint = !!game.meta.viewpoint
+  const self = p.id === game.meta.viewpoint?.playerId
+  const judge = viewpoint && !p.actualRole ? viewpointKnowledge(game, p.id) : null
+  if (judge) {
+    return (
+      <span
+        className="dt-tag dt-role-tag dt-role-tag-known"
+        style={{ background: judge === 'wolf' ? ROLE_COLORS.wolf : ROLE_COLORS.villager }}
+        title="自分の能力で分かった結果"
+      >
+        {formatWolfResult(judge, game.meta.resultLabelStyle)}
+      </span>
+    )
+  }
+  return (
+    <span
+      className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}${self ? ' dt-role-tag-self' : ''}`}
+      style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined}
+      title={self ? '自分の役職' : viewpoint ? (p.actualRole ? '分かっている役職' : '分からない役職') : '実役職'}
+    >
+      {p.actualRole ? roleName(p.actualRole) : '－'}
+    </span>
+  )
+}
+
 export function useSeatView() {
   const game = useGameStore((s) => s.game)
   const showRoles = useUiStore((s) => s.coShowRoles)
   const sortModeRaw = useUiStore((s) => s.coSortMode)
   const sortMode: PlayerSortMode = showRoles ? sortModeRaw : 'seat'
   const players = [...game.players].sort(comparePlayers(sortMode))
-  const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
-  // 名前の左に出す実役職の札（役職が未確定の人は空けて、名前の位置を揃える）。
-  const roleTag = (p: Player) =>
-    showRoles ? (
-      <span
-        className={`dt-tag dt-role-tag${p.actualRole ? '' : ' dt-role-tag-empty'}`}
-        style={p.actualRole ? { background: ROLE_COLORS[p.actualRole] } : undefined}
-        title="実役職"
-      >
-        {p.actualRole ? roleName(p.actualRole) : '－'}
-      </span>
-    ) : null
+  // 名前の左に出す実役職の札。
+  const roleTag = (p: Player) => (showRoles ? <RoleTag game={game} player={p} /> : null)
   const showSeatNumbers = useUiStore((s) => s.seatNumbersInBrowser)
   return { showRoles, sortMode, players, roleTag, showSeatNumbers }
 }

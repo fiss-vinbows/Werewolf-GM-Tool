@@ -1578,3 +1578,9 @@ html.no-text-select * {
   background: var(--role-color);
   color: white;
 }
+
+/* ブラウザ版の見出し：プレイヤー目線の記録モードのとき、誰の目線かを黄色で示す。 */
+.viewpoint-status {
+  color: #e0c040;
+  font-weight: 600;
+}

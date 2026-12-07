@@ -14,6 +14,7 @@ import { InfoScreen } from './components/InfoScreen'
 import { useUiStore } from './store/uiStore'
 import { WINNER_LABELS } from './domain/types'
 import { isShownAlive } from './domain/visibility'
+import { viewpointSelf } from './domain/viewpoint'
 
 // 音声入力の試作は大きな部品（音声モデルの実行環境）を使うため、タブを開いたときだけ読み込む。
 const VoiceLabScreen = lazy(() => import('./components/VoiceLabScreen').then((m) => ({ default: m.VoiceLabScreen })))
@@ -42,14 +43,18 @@ function App() {
   const voteBoard = useUiStore((s) => s.voteBoardInBrowser)
   const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
   const dayLikeDesktop = useUiStore((s) => s.dayLikeDesktopInBrowser)
-  const tabs = showVoiceLab ? [...TABS, { key: 'voice' as Tab, label: '音声（試作）' }] : TABS
+  // プレイヤー目線の記録モードではAIプレイヤーを使わないので、AI記録のタブは出さない。
+  const viewpoint = !!game.meta.viewpoint
+  const baseTabs = viewpoint ? TABS.filter((t) => t.key !== 'ailog') : TABS
+  const tabs = showVoiceLab ? [...baseTabs, { key: 'voice' as Tab, label: '音声（試作）' }] : baseTabs
 
   // その夜の死亡は、昼フェイズに戻るまで生存数から引かない（isShownAlive）。
   const aliveCount = game.players.filter((p) => isShownAlive(game, p)).length
 
   // 議論中にうっかり投票タブへ移動しないよう、また昼の間は夜の操作をできないよう、
   // フェイズの進み具合に応じてタブ自体をロックする（誤操作防止）。
-  const voteUnlocked = game.phase !== 'setup' && (game.phase !== 'day' || game.discussionEnded)
+  // プレイヤー目線の記録モードでは議論タイマーを使わないので、昼からいつでも投票へ移れる。
+  const voteUnlocked = game.phase !== 'setup' && (game.phase !== 'day' || game.discussionEnded || viewpoint)
   const nightUnlocked = game.phase === 'night' || game.finished
   const tabLocked = (key: Tab): boolean => {
     if (key === 'vote') return !voteUnlocked
@@ -80,6 +85,8 @@ function App() {
           <span>{game.day}日目</span>
           <span>生存 {aliveCount}/{game.players.length}</span>
           <span>{game.finished ? `終了（${game.winner ? WINNER_LABELS[game.winner].replace('陣営', '') : ''}）` : '進行中'}</span>
+          {/* プレイヤー目線の記録モードでは、誰の目線かを出す。 */}
+          {viewpoint && <span className="viewpoint-status">目線：{viewpointSelf(game)?.displayName ?? '自分を未選択'}</span>}
         </div>
       </header>
       <nav className="tabs">
@@ -96,7 +103,7 @@ function App() {
       </nav>
       <main>
         {tab === 'roster' && <RosterScreen onApplied={() => setTab('players')} />}
-        {tab === 'players' && <PlayersScreen onRegistered={() => setTab('day')} />}
+        {tab === 'players' && <PlayersScreen onRegistered={() => setTab('day')} allowViewpoint />}
         {tab === 'day' && <DayScreen onGoToVote={goToVote} claimMatrix seatBoard={dayLikeDesktop} sortableSections={dayLikeDesktop} />}
         {tab === 'vote' && <VoteScreen onGoToNight={goToNight} showBoard={voteBoard} />}
         {tab === 'night' && <NightScreen onNextDay={() => setTab('day')} seatList={nightLikeDesktop} resultMatrix={nightLikeDesktop} />}

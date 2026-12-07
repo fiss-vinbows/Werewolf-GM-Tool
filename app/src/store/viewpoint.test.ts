@@ -129,4 +129,23 @@ describe('プレイヤー目線の記録モード', () => {
     st().setViewpointNoteResult(1, 'medium', c, null)
     expect(viewpointKnowledge(st().game, c)).toBeNull()
   })
+
+  it('予言者は初日白を記録でき、参加者の結果として人間になる。役職を選び直すと消える', () => {
+    st().setViewpointMode(true)
+    const [me, a] = st().game.players.map((p) => p.id)
+    st().setViewpointSelf(me)
+    st().setViewpointRole('seer')
+    st().setDay1WhiteNotice(a)
+    expect(st().completeRegistration()).toBe(true)
+    expect(st().game.day1WhiteNotice).toBe(a)
+    expect(viewpointKnowledge(st().game, a)).toBe('not-wolf')
+    // 予言者でなければ、登録完了で初日白は残らない。
+    setup13()
+    st().setViewpointMode(true)
+    st().setViewpointSelf(me)
+    st().setViewpointRole('seer')
+    st().setDay1WhiteNotice(a)
+    st().setViewpointRole('villager')
+    expect(st().game.day1WhiteNotice).toBeNull()
+  })
 })

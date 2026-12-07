@@ -2,7 +2,7 @@
 // GMではなく参加者の1人として遊びながら、その人に分かることだけを記録する。
 //  ・自分の実役職だけを登録する（人狼なら仲間の人狼も分かる）。ほかの人の実役職は登録しない。
 //  ・夜は、自分の役職の行動（襲撃先・予言先・護衛先）をメモとして残し、朝にGMが発表した死亡者を入力する。
-//    予言者・霊媒師は、夜にGMから受け取った結果（人狼か人間か）もメモに残せる。
+//    予言者・霊媒師は、夜にGMから受け取った結果（人狼か人間か）もメモに残せる。予言者は初日白（day1WhiteNotice）も記録する。
 //    昼に公表した結果は、これまでどおりCOボードで記録する。
 //  ・役職が分からないので、勝敗は自動で判定しない（「勝敗・終了」でGMの発表を入力する）。AIプレイヤーは使えない。
 //  ・GMとしての進行（議論タイマーなど）は使わない。投票は、処刑者だけを記録するか、票も1つずつ記録するかを選べる。
@@ -21,11 +21,21 @@ export type ViewpointNote = {
 // GMから受け取る結果（予言・霊媒とも、人狼か人間かだけ）。
 export type ViewpointJudge = 'wolf' | 'not-wolf'
 
-// 自分の能力で分かったこと（その人についての最新の結果）。なければ null。
-export function viewpointKnowledge(game: Pick<GameState, 'meta' | 'viewpointNotes'>, playerId: PlayerId): ViewpointJudge | null {
+// 自分の能力で分かったこと（その人についての最新の結果。初日白は人間）。なければ null。
+export function viewpointKnowledge(
+  game: Pick<GameState, 'meta' | 'viewpointNotes' | 'day1WhiteNotice'>,
+  playerId: PlayerId,
+): ViewpointJudge | null {
   if (!game.meta.viewpoint) return null
   const notes = (game.viewpointNotes ?? []).filter((n) => n.targetId === playerId && n.judge)
-  return notes.sort((a, b) => a.day - b.day).at(-1)?.judge ?? null
+  const last = notes.sort((a, b) => a.day - b.day).at(-1)?.judge
+  if (last) return last
+  return game.day1WhiteNotice === playerId ? 'not-wolf' : null
+}
+
+// 自分が予言者か（初日白を記録できるか）。
+export function isViewpointSeer(game: Pick<GameState, 'meta' | 'players'>): boolean {
+  return viewpointSelf(game)?.actualRole === 'seer'
 }
 
 // 目線モードの設定。playerId は「自分」（登録画面で選ぶまでは null）。

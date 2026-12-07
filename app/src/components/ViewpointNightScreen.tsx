@@ -94,10 +94,13 @@ export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) 
           )
         )}
         {kind === 'seer' && seerNote && judgeButtons('seer', seerNote.targetId, seerNote.judge)}
-        {pastNotes.length > 0 && (
+        {(pastNotes.length > 0 || (kind === 'seer' && game.day1WhiteNotice)) && (
           <p className="hint">
             これまでのメモ：
-            {pastNotes.map((n) => `${n.day}日目 ${NOTE_LABELS[n.kind]} ${nameOf(n.targetId)}${resultText(n)}`).join('／')}
+            {[
+              ...(kind === 'seer' && game.day1WhiteNotice ? [`初日白 ${nameOf(game.day1WhiteNotice)}（${judgeLabel('not-wolf')}）`] : []),
+              ...pastNotes.map((n) => `${n.day}日目 ${NOTE_LABELS[n.kind]} ${nameOf(n.targetId)}${resultText(n)}`),
+            ].join('／')}
           </p>
         )}
       </section>

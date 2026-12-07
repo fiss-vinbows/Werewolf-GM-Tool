@@ -543,7 +543,12 @@ export const useGameStore = create<GameStore>()(
         if (get().game.meta.viewpoint) {
           if (viewpointSetupProblem(get().game)) return false
           get().pushHistory('登録完了・1日目開始')
-          set((s) => ({ game: { ...s.game, day: 1, phase: 'day', day1WhiteNotice: null, dayTimer: plannedDayTimer(s.game, 1) } }))
+          // 初日白は、自分が予言者のときにGMから伝えられたもの（登録画面で選んだもの）だけを残す。
+          set((s) => {
+            const seer = s.game.players.find((p) => p.id === s.game.meta.viewpoint?.playerId)?.actualRole === 'seer'
+            const day1WhiteNotice = seer ? s.game.day1WhiteNotice : null
+            return { game: { ...s.game, day: 1, phase: 'day', day1WhiteNotice, dayTimer: plannedDayTimer(s.game, 1) } }
+          })
           return true
         }
         const projectedPlayers = get().game.players.map((p) => (p.actualRole ? p : { ...p, actualRole: 'villager' as RoleKey }))
@@ -1184,8 +1189,9 @@ export const useGameStore = create<GameStore>()(
           game: {
             ...s.game,
             meta: { ...s.game.meta, viewpoint: { ...s.game.meta.viewpoint, playerId } },
-            // 自分を選び直したら、役職も選び直す。
+            // 自分を選び直したら、役職（と初日白）も選び直す。
             players: s.game.players.map((p) => ({ ...p, actualRole: null })),
+            day1WhiteNotice: null,
           },
         }))
       },
@@ -1195,7 +1201,8 @@ export const useGameStore = create<GameStore>()(
         if (get().game.phase !== 'setup' || !selfId) return
         get().pushHistory('自分の役職の選択')
         set((s) => ({
-          game: { ...s.game, players: s.game.players.map((p) => ({ ...p, actualRole: p.id === selfId ? role : null })) },
+          // 役職を選び直したら、仲間の人狼と初日白の選択は消える。
+          game: { ...s.game, players: s.game.players.map((p) => ({ ...p, actualRole: p.id === selfId ? role : null })), day1WhiteNotice: null },
         }))
       },
 

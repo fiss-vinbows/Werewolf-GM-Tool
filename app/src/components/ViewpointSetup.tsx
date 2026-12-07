@@ -2,6 +2,7 @@ import { useGameStore } from '../store/gameStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleConfirmOrderFor, roleCountsFor, type RoleKey } from '../domain/types'
 import { viewpointSelf, viewpointSetupProblem } from '../domain/viewpoint'
+import { ViewpointDay1WhitePicker } from './ViewpointDay1White'
 
 // プレイヤー登録画面（プレイヤー目線の記録モード）：「自分」と自分の役職を選ぶ。人狼なら仲間の人狼も選ぶ。
 // ほかの人の役職は分からないので登録しない（domain/viewpoint.ts）。
@@ -77,6 +78,14 @@ export function ViewpointSetup({ onRegistered }: { onRegistered?: () => void }) 
                 </button>
               ))}
           </div>
+        </>
+      )}
+
+      {self?.actualRole === 'seer' && (
+        <>
+          <h3>初日白</h3>
+          <p className="hint">GMから伝えられた初日白（人間と分かっている人）を選びます。あとから1日目の昼の画面でも選べます。</p>
+          <ViewpointDay1WhitePicker />
         </>
       )}
 

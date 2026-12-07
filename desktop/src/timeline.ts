@@ -97,6 +97,10 @@ export function buildTimeline(game: GameState): TimelineEntry[] {
     const result = n.judge ? `は${formatWolfResult(n.judge, style)}` : ''
     notesByDay.set(n.day, [...(notesByDay.get(n.day) ?? []), `${NOTE_LABELS[n.kind]}：${name(n.targetId)}${result}`])
   }
+  // 自分が予言者のときにGMから伝えられた初日白（1日目の最初に出す）。
+  if (game.meta.viewpoint && game.day1WhiteNotice) {
+    entries.push({ day: 1, order: -1, kind: 'result', text: `初日白（自分への通知）：${name(game.day1WhiteNotice)}は${formatWolfResult('not-wolf', style)}` })
+  }
   for (const [day, parts] of notesByDay) {
     entries.push({ day, order: NIGHT_ORDER, kind: 'night', text: `夜　自分のメモ　${parts.join('／')}` })
   }
