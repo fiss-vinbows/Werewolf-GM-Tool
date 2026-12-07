@@ -205,21 +205,21 @@ export function DayScreen({
       {/* 日数・進行（議論タイマー）と備考を1つの欄にまとめる。幅があれば左右に並べ、狭ければ備考を下に回す。 */}
       <section className="card day-progress-card">
         <div className="day-progress-main">
-        <h2>日数・進行</h2>
+        <h2 className="day-progress-title">
+          日数・進行<span className="day-progress-day">{game.day}日目</span>
+        </h2>
         {game.day === 1 && game.day1WhiteNotice && (
           <p>
             初日白（{roleName('seer')}への通知対象）:{' '}
             <b>{game.players.find((p) => p.id === game.day1WhiteNotice)?.displayName}</b>
           </p>
         )}
-        <div className="row">
-          <span>現在: {game.day}日目</span>
-          {game.discussionEnded ? (
+        {/* 議論が終わったら投票へ移るボタンを出す（議論タイマーが0になるか、「議論終了」を押したとき）。 */}
+        {game.discussionEnded && (
+          <div className="row">
             <button onClick={() => onGoToVote?.()}>投票に移る →</button>
-          ) : (
-            <span className="hint">（議論タイマーが0になるか、「議論を切り上げる」を押すと投票に移れます）</span>
-          )}
-        </div>
+          </div>
+        )}
         <div className="row">
           {/* 残り時間の表示を押すと、持ち時間（分）を変えられる（残り時間設定と兼用）。 */}
           <TimerDisplayField
@@ -230,14 +230,22 @@ export function DayScreen({
             onCommit={setDayTimerMinutes}
           />
           {game.dayTimer.running ? (
-            <button onClick={() => pauseDayTimer()}>一時停止</button>
+            <button onClick={() => pauseDayTimer()} title="議論タイマーを一時停止">
+              停止
+            </button>
           ) : (
-            <button onClick={() => startDayTimer()} disabled={remainingMs === 0}>
-              {remainingMs < game.dayTimer.durationMs ? '再開' : '議論タイマー開始'}
+            <button onClick={() => startDayTimer()} disabled={remainingMs === 0} title="議論タイマーを動かす">
+              {remainingMs < game.dayTimer.durationMs ? '再開' : '開始'}
             </button>
           )}
-          <button onClick={() => resetDayTimer()}>リセット</button>
-          {!game.discussionEnded && <button onClick={() => endDiscussion()}>議論を切り上げる</button>}
+          <button onClick={() => resetDayTimer()} title="議論タイマーを持ち時間に戻す">
+            リセット
+          </button>
+          {!game.discussionEnded && (
+            <button onClick={() => endDiscussion()} title="議論を切り上げて、投票に移れるようにする">
+              議論終了
+            </button>
+          )}
         </div>
         {timerNote && <p className="hint">{timerNote}</p>}
         </div>

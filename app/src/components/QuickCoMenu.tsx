@@ -66,6 +66,14 @@ export function QuickCoMenu({
     if (action === null) continue
     if (action === 'retract') {
       if (activeCo && speakable) items.push({ dir, label: '撤回', color: FLICK_EDIT_COLOR, onSelect: () => retractCoRecord(activeCo.id) })
+    } else if (action === 'evil') {
+      // 人狼・狂人のCOは、1つの方向に上下2段（それぞれ半分の高さ）で出す。今COしている役職の段は出さない。
+      if (speakable) {
+        if (activeCo?.claimedRole !== 'wolf')
+          items.push({ dir, half: 'top', label: roleName('wolf'), color: ROLE_COLORS.wolf, onSelect: () => recordCo('wolf') })
+        if (activeCo?.claimedRole !== 'madman')
+          items.push({ dir, half: 'bottom', label: roleName('madman'), color: ROLE_COLORS.madman, onSelect: () => recordCo('madman') })
+      }
     } else if (action === 'erase') {
       if (activeCo) items.push({ dir, label: '誤記取消', color: FLICK_EDIT_COLOR, onSelect: () => eraseCoRecord(activeCo.id) })
     } else if ((action === 'seer' || action === 'medium') && speakable && activeCo?.claimedRole === action) {
@@ -83,9 +91,7 @@ export function QuickCoMenu({
       }
     } else if (speakable && activeCo?.claimedRole !== action) {
       // 今COしている役職は選んでも何も起きないので出さない。
-      // 人狼・狂人のCOは特定の状況でしか使わないので小さく出す（押し間違いを減らす）。
-      const small = action === 'wolf' || action === 'madman'
-      items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], small, onSelect: () => recordCo(action) })
+      items.push({ dir, label: roleName(action), color: ROLE_COLORS[action], onSelect: () => recordCo(action) })
     }
   }
   // 遺言で人狼・狂人をCOした処刑者がいるときは、生存者のメニューの空いている方向に

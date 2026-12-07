@@ -5,6 +5,7 @@ import { HelpNote } from './HelpNote'
 import { DEFAULT_ROLE_NAMES } from '../domain/types'
 import {
   DEFAULT_FLICK_CO_LAYOUT,
+  LEFT_HANDED_FLICK_CO_LAYOUT,
   FLICK_CO_ACTIONS,
   FLICK_DIRS,
   FLICK_DIR_LABELS,
@@ -34,17 +35,20 @@ export function FlickLayoutSettings() {
   const setLayout = useUiStore((s) => s.setFlickCoLayout)
   const roleNames = useGameStore((s) => s.game.meta.roleNames)
 
-  const label = (a: FlickCoAction) => (a === 'retract' ? '撤回' : a === 'erase' ? '誤記取消' : (roleNames[a] ?? DEFAULT_ROLE_NAMES[a]))
-  const color = (a: FlickCoAction | null) => (a === null ? 'transparent' : a === 'retract' || a === 'erase' ? EDIT_COLOR : ROLE_COLORS[a])
-  const isDefault = FLICK_DIRS.every((d) => layout[d] === DEFAULT_FLICK_CO_LAYOUT[d])
+  const roleName = (r: keyof typeof DEFAULT_ROLE_NAMES) => roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
+  const label = (a: FlickCoAction) =>
+    a === 'retract' ? '撤回' : a === 'erase' ? '誤記取消' : a === 'evil' ? `${roleName('wolf')}／${roleName('madman')}` : roleName(a)
+  const color = (a: FlickCoAction | null) =>
+    a === null ? 'transparent' : a === 'retract' || a === 'erase' ? EDIT_COLOR : a === 'evil' ? ROLE_COLORS.wolf : ROLE_COLORS[a]
+  const same = (a: typeof layout) => FLICK_DIRS.every((d) => layout[d] === a[d])
 
   return (
     <section className="card">
       <h2>クイックCOの配置</h2>
       <HelpNote id="config-flick-layout" label="説明">
         クイックCOは、昼にプレイヤーの名前を押したままにすると出るメニューです。押したまま方向へずらして離すと、その方向の内容を記録します（離すと必ず閉じます）。
-        ここでは8方向それぞれに何を置くかを選びます。ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わります。
-        撤回・誤記取消は、その人がCOしているときだけ表示されます。人狼・狂人のCOは使う場面が限られるので、メニューでは小さく表示されます。
+        ここでは8方向それぞれに何を置くかを選びます。下のボタンで、右手・左手それぞれで操作する人向けの初期配置にできます。右手操作では、よく使う予言者を上・霊媒師を左に、誤操作を避けたい人狼・狂人を右下（手で隠れて動かしにくい方向）に置きます。左手操作はその左右を入れ替えた配置です。ほかの方向にあるものを選ぶと、2つの方向の中身が入れ替わります。
+        撤回・誤記取消は、その人がCOしているときだけ表示されます。人狼・狂人のCOは使う場面が限られるので、1つの方向に上下2段（上が人狼・下が狂人、それぞれ半分の高さ）でまとめて表示されます。
       </HelpNote>
       <div className="flick-settings-grid">
         <div className="flick-settings-center" style={{ gridColumn: 2, gridRow: 2 }}>
@@ -71,9 +75,14 @@ export function FlickLayoutSettings() {
           </label>
         ))}
       </div>
-      <button disabled={isDefault} onClick={() => setLayout(DEFAULT_FLICK_CO_LAYOUT)}>
-        初期配置に戻す
-      </button>
+      <div className="row">
+        <button disabled={same(DEFAULT_FLICK_CO_LAYOUT)} onClick={() => setLayout(DEFAULT_FLICK_CO_LAYOUT)}>
+          右手操作の初期配置
+        </button>
+        <button disabled={same(LEFT_HANDED_FLICK_CO_LAYOUT)} onClick={() => setLayout(LEFT_HANDED_FLICK_CO_LAYOUT)}>
+          左手操作の初期配置
+        </button>
+      </div>
     </section>
   )
 }

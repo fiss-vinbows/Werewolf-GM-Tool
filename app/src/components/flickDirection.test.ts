@@ -21,6 +21,15 @@ describe('pickFlickDir', () => {
     expect(pickFlickDir(null, 'ne', items)).toBeNull()
   })
 
+  it('2段の選択肢は、真下にあるときだけ段ごとに選ぶ（向きだけでは選ばない）', () => {
+    const halves = [
+      { dir: 'nw' as const, half: 'top' as const },
+      { dir: 'nw' as const, half: 'bottom' as const },
+    ]
+    expect(pickFlickDir('nw-bottom', 'nw', halves)).toBe('nw-bottom')
+    expect(pickFlickDir(null, 'nw', halves)).toBeNull()
+  })
+
   it('選択肢のない向き・ずらしていないときは何も選ばない', () => {
     expect(pickFlickDir(null, 'sw', items)).toBeNull()
     expect(pickFlickDir(null, null, items)).toBeNull()

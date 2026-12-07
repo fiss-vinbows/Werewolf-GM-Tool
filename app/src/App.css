@@ -1115,6 +1115,22 @@ button {
   font-weight: 500;
 }
 
+/* 人狼・狂人のCOは、1つのマスに上下2段で、それぞれ半分の高さで出す（上が人狼・下が狂人）。 */
+.flick-item.flick-item-half {
+  height: calc(50% - 2px);
+  border-width: 2px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+}
+
+.flick-item.flick-item-top {
+  align-self: start;
+}
+
+.flick-item.flick-item-bottom {
+  align-self: end;
+}
+
 /* クイックCOの配置の設定（FlickLayoutSettings）：実際のメニューと同じ3×3の並びで選ぶ。 */
 .flick-settings-grid {
   display: grid;
@@ -1388,6 +1404,12 @@ body.sorting-sections * {
   flex-wrap: wrap;
   gap: 8px 16px;
   align-items: stretch;
+}
+
+/* 見出し「日数・進行」の右に、今日が何日目かを出す。 */
+.day-progress-day {
+  margin-left: 0.8em;
+  font-size: 0.85em;
 }
 
 .day-progress-main {

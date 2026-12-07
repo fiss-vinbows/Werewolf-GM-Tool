@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { flickDirection, pickFlickDir, type FlickDir } from './flickDirection'
+import { flickDirection, flickItemId, pickFlickDir, type FlickDir, type FlickHalf } from './flickDirection'
 import { suppressTextSelection } from './touchScroll'
 
 // クイックCOシステムの選択メニュー（スマートフォンのフリック入力のような操作）。
@@ -14,6 +14,8 @@ export type FlickItem = {
   color?: string
   // 特定の状況でしか使わない選択肢（人狼・狂人のCOなど）は小さく表示する。
   small?: boolean
+  // 1つの方向に上下2段で置くときの段（人狼・狂人のCO）。それぞれマスの半分の高さで出す。
+  half?: FlickHalf
   onSelect: () => void
 }
 
@@ -45,7 +47,7 @@ export function FlickMenu({
   items: FlickItem[]
   onClose: () => void
 }) {
-  const [hover, setHover] = useState<FlickDir | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
   // 押している間に記録が増えても最新の選択肢・閉じる処理を使うよう、描画後に控えておく。
   const itemsRef = useRef(items)
   const onCloseRef = useRef(onClose)
@@ -61,15 +63,15 @@ export function FlickMenu({
     // 選択肢の上にあればその方向。画面の端でメニューが内側へずれて表示されることがあるため、
     // 見た目の位置を優先し、選択肢の上でなければ押した位置からの向きで決める。
     // ただし小さく表示した選択肢は、表示された範囲に乗せたときだけ選ぶ（pickFlickDir）。
-    const resolve = (e: PointerEvent): FlickDir | null => {
-      const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-flickdir]') as HTMLElement | null
-      const over = (el?.dataset.flickdir as FlickDir | undefined) ?? null
+    const resolve = (e: PointerEvent): string | null => {
+      const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-flickid]') as HTMLElement | null
+      const over = el?.dataset.flickid ?? null
       return pickFlickDir(over, flickDirection(e.clientX - x, e.clientY - y), itemsRef.current)
     }
     const move = (e: PointerEvent) => setHover(resolve(e))
     const up = (e: PointerEvent) => {
-      const dir = resolve(e)
-      const item = dir ? itemsRef.current.find((i) => i.dir === dir) : undefined
+      const id = resolve(e)
+      const item = id ? itemsRef.current.find((i) => flickItemId(i) === id) : undefined
       onCloseRef.current()
       item?.onSelect()
     }
@@ -105,10 +107,12 @@ export function FlickMenu({
       </div>
       {items.map((item) => (
         <div
-          key={item.dir}
+          key={flickItemId(item)}
           role="menuitem"
-          data-flickdir={item.dir}
-          className={`flick-item${item.small ? ' flick-item-small' : ''}${hover === item.dir ? ' flick-hover' : ''}`}
+          data-flickid={flickItemId(item)}
+          className={`flick-item${item.half ? ` flick-item-half flick-item-${item.half}` : item.small ? ' flick-item-small' : ''}${
+            hover === flickItemId(item) ? ' flick-hover' : ''
+          }`}
           style={{ gridColumn: GRID[item.dir][0], gridRow: GRID[item.dir][1], ['--flick-color' as string]: item.color ?? '#6a5acd' }}
         >
           {item.label}
