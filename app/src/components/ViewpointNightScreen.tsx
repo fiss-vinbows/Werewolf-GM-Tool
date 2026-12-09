@@ -4,6 +4,7 @@ import { DEFAULT_ROLE_NAMES, type PlayerId, type RoleKey } from '../domain/types
 import { viewpointNoteKind, viewpointSelf, type ViewpointJudge, type ViewpointNote, type ViewpointNoteKind } from '../domain/viewpoint'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { formatWolfResult } from '../domain/resultLabel'
+import { ViewpointWinnerButtons } from './ViewpointWinnerButtons'
 
 const NOTE_LABELS: Record<ViewpointNoteKind, string> = {
   wolf: '襲撃先',
@@ -21,6 +22,7 @@ export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) 
   const setViewpointNote = useGameStore((s) => s.setViewpointNote)
   const setViewpointNoteResult = useGameStore((s) => s.setViewpointNoteResult)
   const finishViewpointNight = useGameStore((s) => s.finishViewpointNight)
+  const finishViewpointNightWithWinner = useGameStore((s) => s.finishViewpointNightWithWinner)
   const [dead, setDead] = useState<PlayerId[]>([])
 
   const roleName = (r: RoleKey) => game.meta.roleNames[r] ?? DEFAULT_ROLE_NAMES[r]
@@ -135,6 +137,14 @@ export function ViewpointNightScreen({ onNextDay }: { onNextDay?: () => void }) 
             {game.day + 1}日目へ進む
           </button>
         </div>
+        {/* 襲撃などで決着したとき：選んだ死亡者を記録して、GMが発表した勝敗で終了する（翌日へは進まない）。 */}
+        <ViewpointWinnerButtons
+          label={`${dead.length > 0 ? `${dead.map(nameOf).join('・')} の死亡を記録して` : ''}勝敗が決まったとき：`}
+          onFinish={(winner) => {
+            finishViewpointNightWithWinner(dead, winner)
+            setDead([])
+          }}
+        />
       </section>
     </div>
   )

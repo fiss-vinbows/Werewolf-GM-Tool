@@ -3,6 +3,7 @@ import { useGameStore } from '../store/gameStore'
 import type { PlayerId } from '../domain/types'
 import { isViewpointSimpleVote } from '../domain/viewpoint'
 import { LabeledToggle, SettingRow } from './SettingRow'
+import { ViewpointWinnerButtons } from './ViewpointWinnerButtons'
 
 // 投票画面の上に出す欄（プレイヤー目線の記録モード）。
 //  ・投票の記録のしかたを選ぶ：処刑者だけを記録する／票も1つずつ記録する（GMと同じ投票ボード）。
@@ -11,6 +12,7 @@ export function ViewpointVotePanel() {
   const game = useGameStore((s) => s.game)
   const setViewpointDetailedVote = useGameStore((s) => s.setViewpointDetailedVote)
   const recordViewpointExecution = useGameStore((s) => s.recordViewpointExecution)
+  const finishGame = useGameStore((s) => s.finishGame)
   const [picked, setPicked] = useState<PlayerId | null>(null)
 
   if (!game.meta.viewpoint) return null
@@ -30,10 +32,14 @@ export function ViewpointVotePanel() {
       </SettingRow>
 
       {decided ? (
-        <p>
-          処刑：<b>{latest.executedId ? nameOf(latest.executedId) : 'なし'}</b>
-          {latest.executionOnly && <span className="hint">（処刑者だけを記録。直すときは「1つ戻る」）</span>}
-        </p>
+        <>
+          <p>
+            処刑：<b>{latest.executedId ? nameOf(latest.executedId) : 'なし'}</b>
+            {latest.executionOnly && <span className="hint">（処刑者だけを記録。直すときは「1つ戻る」）</span>}
+          </p>
+          {/* 処刑で決着したとき：GMが発表した勝敗で終了する（夜へは進まない）。 */}
+          {!game.finished && <ViewpointWinnerButtons label="処刑で勝敗が決まったとき：" onFinish={finishGame} />}
+        </>
       ) : (
         simple && (
           <>

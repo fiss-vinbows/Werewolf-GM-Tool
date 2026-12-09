@@ -42,6 +42,15 @@ function cloneState(state: GameState): GameState {
 }
 
 // 新しい状態を作る。設定画面の項目（表示方法・役職名・ルールメモ・タイマーなど）は試合の記録ではないため引き継ぐ。
+// プレイヤー目線：朝にGMが発表した、夜に死亡した人を記録した参加者一覧（死因は分からないので「夜に死亡」）。
+function withViewpointNightDeaths(g: GameState, deadIds: PlayerId[]): Player[] {
+  return g.players.map((p) =>
+    deadIds.includes(p.id) && p.alive
+      ? { ...p, alive: false, death: { day: g.day, phase: 'night' as const, trueCause: 'other' as const, publicCause: '夜に死亡' } }
+      : p,
+  )
+}
+
 function createStateKeepingSettings(prev: GameState): GameState {
   const fresh = createInitialGameState()
   const m = prev.meta
@@ -306,6 +315,8 @@ type GameStore = {
   setViewpointNoteResult: (day: number, kind: ViewpointNoteKind, targetId: PlayerId, judge: ViewpointJudge | null) => void
   // 朝にGMが発表した、夜に死亡した人を記録して、翌日へ進む。
   finishViewpointNight: (deadIds: PlayerId[]) => void
+  // 朝にGMが発表した死亡者を記録し、GMが発表した勝敗で終了する（襲撃で決着したとき。翌日へは進まない）。
+  finishViewpointNightWithWinner: (deadIds: PlayerId[], winner: Winner) => void
   // 投票の記録のしかた（true：票も1つずつ記録する／false：処刑者だけを記録する）。
   setViewpointDetailedVote: (detailed: boolean) => void
   // 処刑者だけを記録する（null なら処刑なし）。今日のまだ確定していない投票は、この記録に置き換える。
@@ -1244,15 +1255,14 @@ export const useGameStore = create<GameStore>()(
 
       finishViewpointNight: (deadIds) => {
         get().pushHistory('朝の発表・翌日へ進行')
-        set((s) => {
-          const day = s.game.day
-          const players = s.game.players.map((p) =>
-            deadIds.includes(p.id) && p.alive
-              ? { ...p, alive: false, death: { day, phase: 'night' as const, trueCause: 'other' as const, publicCause: '夜に死亡' } }
-              : p,
-          )
-          return { game: nextDayState({ ...s.game, players }) }
-        })
+        set((s) => ({ game: nextDayState({ ...s.game, players: withViewpointNightDeaths(s.game, deadIds) }) }))
+      },
+
+      finishViewpointNightWithWinner: (deadIds, winner) => {
+        get().pushHistory('朝の発表・ゲーム終了')
+        set((s) => ({
+          game: { ...s.game, players: withViewpointNightDeaths(s.game, deadIds), finished: true, winner, phase: 'finished' },
+        }))
       },
 
       setViewpointDetailedVote: (detailed) => {

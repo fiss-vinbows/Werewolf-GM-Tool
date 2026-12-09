@@ -148,4 +148,21 @@ describe('プレイヤー目線の記録モード', () => {
     st().setViewpointRole('villager')
     expect(st().game.day1WhiteNotice).toBeNull()
   })
+
+  it('朝の発表で死亡者を記録して、GMが発表した勝敗で終了できる（翌日へは進まない）', () => {
+    st().setViewpointMode(true)
+    const ids = st().game.players.map((p) => p.id)
+    st().setViewpointSelf(ids[0])
+    st().setViewpointRole('villager')
+    st().completeRegistration()
+    useGameStore.setState({ game: { ...st().game, day: 3, phase: 'night' } })
+    st().finishViewpointNightWithWinner([ids[2]], 'wolf')
+    expect(st().game).toMatchObject({ day: 3, finished: true, winner: 'wolf', phase: 'finished' })
+    expect(byId(ids[2]).alive).toBe(false)
+    expect(byId(ids[2]).death).toMatchObject({ day: 3, phase: 'night' })
+    // 1つ戻ると、終了と死亡の記録がなくなる。
+    st().undo()
+    expect(st().game.finished).toBe(false)
+    expect(byId(ids[2]).alive).toBe(true)
+  })
 })
