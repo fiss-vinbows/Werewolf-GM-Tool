@@ -21,6 +21,8 @@ const outDirs: Record<string, string> = { standalone: 'dist-standalone', wordpre
 const WORDPRESS_BASE = '/wp-content/werewolf/'
 // WordPress版の公開先。リンクカード（OGP）の画像・URLは絶対URLが必要なため、この値から作る。
 const WORDPRESS_ORIGIN = 'https://fiss-vinbows.jp'
+// アプリを全画面（iframe）で表示している投稿記事のパス。canonical と og:url に使う。
+const WORDPRESS_ARTICLE_PATH = '/werewolf-gm-tool/'
 
 // リンクカード用のOGP（ページ情報）をindex.htmlへ追加する。画像とURLは公開先が決まっているWordPress版のみ。
 const NL = String.fromCharCode(10)
@@ -28,6 +30,8 @@ function ogpPlugin(mode: string): Plugin {
   const title = '人狼GM記録ツール'
   const description = 'アルティメット人狼の対面プレイ用、GM専用の進行記録ツール（AIプレイヤー参加対応）'
   const pageUrl = WORDPRESS_ORIGIN + WORDPRESS_BASE
+  // 検索結果・リンクカードで正とするURL（全画面でアプリを表示している投稿記事）。アプリ本体のURLと重複しないようにする。
+  const canonicalUrl = WORDPRESS_ORIGIN + WORDPRESS_ARTICLE_PATH
   const tags = [
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${title}" />`,
@@ -36,7 +40,8 @@ function ogpPlugin(mode: string): Plugin {
     `<meta name="twitter:card" content="summary" />`,
     ...(mode === 'wordpress'
       ? [
-          `<meta property="og:url" content="${pageUrl}" />`,
+          `<link rel="canonical" href="${canonicalUrl}" />`,
+          `<meta property="og:url" content="${canonicalUrl}" />`,
           `<meta property="og:image" content="${pageUrl}pwa-512x512.png" />`,
           `<meta property="og:image:width" content="512" />`,
           `<meta property="og:image:height" content="512" />`,
