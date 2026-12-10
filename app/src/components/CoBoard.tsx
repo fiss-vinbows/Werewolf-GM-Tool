@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { QuickCoMenu } from './QuickCoMenu'
 import { MediumResultMenu } from './MediumResultMenu'
 import { useGameStore } from '../store/gameStore'
+import { useUiStore } from '../store/uiStore'
 import { ROLE_COLORS } from '../domain/roleColors'
 import { DEFAULT_ROLE_NAMES, roleLayoutRowsFor, type Player, type PlayerId, type RoleKey } from '../domain/types'
 import { PlayerName } from './PlayerName'
@@ -71,6 +72,8 @@ export function CoBoard({
   const [ghost, setGhost] = useState<{ label: string; color: string; x: number; y: number } | null>(null)
   const [hoverPlayerId, setHoverPlayerId] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuTarget | null>(null)
+  // クイックCOの操作方法（押したままずらす／2回タップ）。
+  const tapInput = useUiStore((s) => s.quickInputMode) === 'tap'
   const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
   const closeFlick = useCallback(() => setFlick(null), [])
   const [mediumMenu, setMediumMenu] = useState<{ speakerId: PlayerId; result: 'wolf' | 'not-wolf'; x: number; y: number } | null>(null)
@@ -162,7 +165,9 @@ export function CoBoard({
     window.addEventListener('pointercancel', handleUp)
   }
 
-  function PlayerCard({ p }: { p: Player }) {
+  // 部品（コンポーネント）にすると、議論タイマーで毎秒描き直すたびに要素が作り直され、その瞬間のタップが
+  // 効かなくなるので、ただの関数として呼ぶ。
+  function renderPlayerCard(p: Player) {
     const activeCo = game.coRecords.find((c) => c.playerId === p.id && c.status === 'active')
     const twoIconKind = activeCo && TWO_ICON_ROLES.includes(activeCo.claimedRole) ? (activeCo.claimedRole as 'seer' | 'medium') : null
     const oneIconKind = activeCo?.claimedRole === ONE_ICON_ROLE ? ('bodyguard' as const) : null
@@ -205,17 +210,17 @@ export function CoBoard({
             <span className="judge-dot-placeholder" />
           )}
           <span
-            className={`player-name-label${activeCo ? ' co-outline' : ''}${flickCo && (interactive || activeCo) ? ' quick-co-name' : ''}`}
+            className={`player-name-label${activeCo ? ' co-outline' : ''}${flickCo && (interactive || activeCo) ? ` quick-co-name${tapInput ? ' quick-co-tap' : ''}` : ''}`}
             style={activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined}
             title={
               flickCo
-                ? `${activeCo ? `CO: ${roleName(activeCo.claimedRole)}。` : ''}クイックCO：押したまま、COする役職の方向へずらして離す`
+                ? `${activeCo ? `CO: ${roleName(activeCo.claimedRole)}。` : ''}クイックCO：${tapInput ? 'タップして、COする役職をタップ' : '押したまま、COする役職の方向へずらして離す'}`
                 : activeCo
                   ? `CO: ${roleName(activeCo.claimedRole)}（押すと撤回・誤記取り消し）`
                   : undefined
             }
             onPointerDown={
-              flickCo && (interactive || activeCo)
+              flickCo && !tapInput && (interactive || activeCo)
                 ? (e) => {
                     e.preventDefault()
                     e.stopPropagation()
@@ -224,7 +229,14 @@ export function CoBoard({
                 : undefined
             }
             onClick={
-              !flickCo && activeCo
+              flickCo
+                ? tapInput && (interactive || activeCo)
+                  ? (e) => {
+                      e.stopPropagation()
+                      setFlick({ playerId: p.id, x: e.clientX, y: e.clientY })
+                    }
+                  : undefined
+                : activeCo
                 ? (e) => {
                     e.stopPropagation()
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -324,7 +336,7 @@ export function CoBoard({
             .map((p) => (
               <li key={p.id} className="co-seat-row">
                 {showSeatNumbers && <span className="co-seat-no">{p.registrationOrder}</span>}
-                <PlayerCard p={p} />
+                {renderPlayerCard(p)}
               </li>
             ))}
         </ol>
@@ -342,7 +354,7 @@ export function CoBoard({
                 <div className="role-area-label">元の役職: {roleName(role)}</div>
                 <div className="player-drop-row">
                   {members.map((p) => (
-                    <PlayerCard key={p.id} p={p} />
+                    <Fragment key={p.id}>{renderPlayerCard(p)}</Fragment>
                   ))}
                 </div>
               </div>

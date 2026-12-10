@@ -918,6 +918,10 @@ button {
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* 2回タップで操作するときは、名前の上から始めた指の動きでもスクロールできるようにする。 */
+.quick-co-name.quick-co-tap {
+  touch-action: manipulation;
+}
 /* 名前の右に出す、今COしている役職（実役職を隠しても分かるように文字で出す）。 */
 .co-label {
   font-size: 0.7rem;
@@ -1102,6 +1106,18 @@ button {
 .flick-item.flick-hover {
   background: var(--flick-color);
   color: white;
+}
+
+/* 2回タップで選ぶときのメニュー（開いたままになるので、押せることを示す）。 */
+.flick-menu-tap .flick-item,
+.flick-menu-tap .flick-center {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .flick-menu-tap .flick-item:hover {
+    background: var(--flick-color);
+    color: white;
+  }
 }
 
 /* 特定の状況でしか使わない選択肢（人狼・狂人のCO）は、マスの中で小さく表示する。 */

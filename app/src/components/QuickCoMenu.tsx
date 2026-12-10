@@ -15,7 +15,7 @@ const FLICK_EDIT_COLOR = '#7f8c8d'
 const SUGGEST_DIR_ORDER: FlickDir[] = ['sw', 'se', 's', 'w', 'e', 'n', 'nw', 'ne']
 
 // クイックCOシステムのメニュー（昼のCOボードと、デスクトップ版の投票ボードで共通）。
-// 名前を押した位置に出し、押したまま選んだ方向のCO・撤回・誤記取消を記録する。
+// 名前を押した位置に出し、押したまま選んだ方向のCO・撤回・誤記取消を記録する（設定「2回タップ」なら、選択肢をタップして記録する）。
 //  duringVote … 投票中のCOとして記録する（何票目の後のCOかを残す。処刑された人の遺言中なら「遺言」と記録する）。
 export function QuickCoMenu({
   playerId,
@@ -40,6 +40,7 @@ export function QuickCoMenu({
   const removeAttackSuggestion = useGameStore((s) => s.removeAttackSuggestion)
   // 配置は設定画面で変更できる（表示設定として保存）。
   const flickLayout = useUiStore((s) => s.flickCoLayout)
+  const tap = useUiStore((s) => s.quickInputMode) === 'tap'
 
   const p = game.players.find((pl) => pl.id === playerId)
   if (!p) return null
@@ -111,5 +112,5 @@ export function QuickCoMenu({
       )
     }
   }
-  return <FlickMenu x={x} y={y} centerLabel={p.displayName} items={items} onClose={onClose} />
+  return <FlickMenu x={x} y={y} centerLabel={p.displayName} items={items} tap={tap} onClose={onClose} />
 }

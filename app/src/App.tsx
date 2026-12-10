@@ -39,7 +39,7 @@ function App() {
   const game = useGameStore((s) => s.game)
   const setPhase = useGameStore((s) => s.setPhase)
   const showVoiceLab = useUiStore((s) => s.showVoiceLab)
-  // 設定「投票ボード」：投票タブをデスクトップ版と同じ投票ボードにする（試用）。
+  // 設定「投票ボード」：投票タブをデスクトップ版と同じ投票ボードにする（標準）。
   const voteBoard = useUiStore((s) => s.voteBoardInBrowser)
   const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
   const dayLikeDesktop = useUiStore((s) => s.dayLikeDesktopInBrowser)

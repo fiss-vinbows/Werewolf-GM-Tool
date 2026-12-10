@@ -39,6 +39,8 @@ export function ConfigScreen({
   const setTheme = useUiStore((s) => s.setTheme)
   const showVoiceLab = useUiStore((s) => s.showVoiceLab)
   const setShowVoiceLab = useUiStore((s) => s.setShowVoiceLab)
+  const quickInputMode = useUiStore((s) => s.quickInputMode)
+  const setQuickInputMode = useUiStore((s) => s.setQuickInputMode)
   const voteBoardInBrowser = useUiStore((s) => s.voteBoardInBrowser)
   const setVoteBoardInBrowser = useUiStore((s) => s.setVoteBoardInBrowser)
   const nightLikeDesktop = useUiStore((s) => s.nightLikeDesktopInBrowser)
@@ -72,19 +74,26 @@ export function ConfigScreen({
             onChange={(on) => updateMeta({ resultLabelStyle: on ? 'black-white' : 'wolf-human' })}
           />
         </SettingRow>
+        <SettingRow
+          label="クイックCO・投票の操作"
+          helpId="config-quick-input"
+          help="フリック：名前や「投票」を押したまま、選ぶ方向・投票先へずらして離します。2回タップ：名前をタップして出たメニューの役職をタップ、投票は「投票」をタップしてから投票先の行をタップします。結果の白丸・黒丸は、どちらの設定でも押したまま動かします。従来の投票画面は、ドラッグだけです。"
+        >
+          <LabeledToggle off="フリック" on="2回タップ" checked={quickInputMode === 'tap'} onChange={(on) => setQuickInputMode(on ? 'tap' : 'flick')} />
+        </SettingRow>
         {!hideBrowserLayout && (
           <>
             <SettingRow
-              label="昼の画面をデスクトップ版の形に"
+              label="昼の画面の形"
               helpId="config-day-like-desktop"
-              help="試用：COボードの行を詰め、役職CO・公表結果の履歴の欄をドラッグで並べ替えられるようにします。"
+              help="標準はデスクトップ版の形です。COボードの行を詰め、役職CO・公表結果の履歴の欄をドラッグで並べ替えられるようにします。"
             >
               <LabeledToggle off="従来" on="デスクトップ版" checked={dayLikeDesktop} onChange={setDayLikeDesktop} />
             </SettingRow>
             <SettingRow
-              label="投票の画面を投票ボードに"
+              label="投票の画面の形"
               helpId="config-vote-board"
-              help="試用：「投票」を右の名簿の投票先へドラッグして記録します。遺言のCO・推奨襲撃先もボードのクイックCOで記録します。"
+              help="標準はデスクトップ版と同じ投票ボードです。「投票」と右の名簿の投票先で記録します。遺言のCO・推奨襲撃先もボードのクイックCOで記録します。"
             >
               <LabeledToggle off="従来" on="投票ボード" checked={voteBoardInBrowser} onChange={setVoteBoardInBrowser} />
             </SettingRow>

@@ -7,6 +7,9 @@ import { suppressTextSelection } from './touchScroll'
 //  ・押したまま選びたい方向へずらして離す → その方向の選択肢を選ぶ
 //  ・ずらさずに離す／選択肢のない方向で離す／Esc キー → 何も選ばずに閉じる
 // 押しっぱなしの間だけ選べる（離したら必ず閉じる）。うっかりクリックしただけで記録されないようにするため。
+//
+// tap（設定「2回タップ」）のときは、開いたままにして、選択肢をタップして選ぶ。
+// 中央・メニューの外をタップするか Esc キーで、何も選ばずに閉じる。
 
 export type FlickItem = {
   dir: FlickDir
@@ -38,6 +41,7 @@ export function FlickMenu({
   y,
   centerLabel,
   items,
+  tap = false,
   onClose,
 }: {
   // 押した位置（画面上の座標）。メニューはここを中心に出す。
@@ -45,6 +49,7 @@ export function FlickMenu({
   y: number
   centerLabel: string
   items: FlickItem[]
+  tap?: boolean
   onClose: () => void
 }) {
   const [hover, setHover] = useState<string | null>(null)
@@ -68,16 +73,20 @@ export function FlickMenu({
       const over = el?.dataset.flickid ?? null
       return pickFlickDir(over, flickDirection(e.clientX - x, e.clientY - y), itemsRef.current)
     }
+    const cancel = () => onCloseRef.current()
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancel()
+    }
+    if (tap) {
+      window.addEventListener('keydown', key)
+      return () => window.removeEventListener('keydown', key)
+    }
     const move = (e: PointerEvent) => setHover(resolve(e))
     const up = (e: PointerEvent) => {
       const id = resolve(e)
       const item = id ? itemsRef.current.find((i) => flickItemId(i) === id) : undefined
       onCloseRef.current()
       item?.onSelect()
-    }
-    const cancel = () => onCloseRef.current()
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancel()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -89,26 +98,34 @@ export function FlickMenu({
       window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('keydown', key)
     }
-  }, [x, y])
+  }, [x, y, tap])
 
   // 画面の端で切れないよう、中心を画面の内側に寄せる。
   const half = CELL * 1.5
   const cx = Math.min(Math.max(x, half + 4), window.innerWidth - half - 4)
   const cy = Math.min(Math.max(y, half + 4), window.innerHeight - half - 4)
 
-  return (
+  const menu = (
     <div
-      className="flick-menu"
+      className={`flick-menu${tap ? ' flick-menu-tap' : ''}`}
       style={{ left: cx - half, top: cy - half, gridTemplateColumns: `repeat(3, ${CELL}px)`, gridAutoRows: `${CELL}px` }}
       role="menu"
     >
-      <div className="flick-center" style={{ gridColumn: 2, gridRow: 2 }}>
+      <div className="flick-center" style={{ gridColumn: 2, gridRow: 2 }} onClick={tap ? onClose : undefined}>
         {centerLabel}
       </div>
       {items.map((item) => (
         <div
           key={flickItemId(item)}
           role="menuitem"
+          onClick={
+            tap
+              ? () => {
+                  onClose()
+                  item.onSelect()
+                }
+              : undefined
+          }
           data-flickid={flickItemId(item)}
           className={`flick-item${item.half ? ` flick-item-half flick-item-${item.half}` : item.small ? ' flick-item-small' : ''}${
             hover === flickItemId(item) ? ' flick-hover' : ''
@@ -119,5 +136,12 @@ export function FlickMenu({
         </div>
       ))}
     </div>
+  )
+  if (!tap) return menu
+  return (
+    <>
+      <div className="menu-backdrop" onClick={onClose} />
+      {menu}
+    </>
   )
 }

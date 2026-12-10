@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGameStore } from '../store/gameStore'
+import { useUiStore } from '../store/uiStore'
 import { PlayerName } from './PlayerName'
 import { QuickCoMenu } from './QuickCoMenu'
 import { MediumResultMenu } from './MediumResultMenu'
@@ -28,6 +29,8 @@ function useNarrowScreen(): boolean {
 //  ・投票済みの人のボタンをもう一度ドラッグすると、投票先を変えられる（投票の順番は最後になる）。
 //  ・右の名簿に並んだ投票者の名前を押すと、その票を取り消す。
 //  ・名前を押したままにするとクイックCOのメニューが出る（投票中のCOとして、何票目の後かも記録する）。
+//  ・設定「2回タップ」のときは、「投票」をタップして投票する人を選び、投票先の行をタップして記録する。
+//    クイックCOも、名前をタップして出たメニューの役職をタップして記録する。
 //  ・予言者・霊媒師・狩人をCOした人の名前の両側に白丸／黒丸（狩人は○／G）を出す。
 //    相手の行へドラッグすると、投票中の結果の開示として記録する（昼のCOボードと同じ記録）。
 //  ・中央の投票画面の役職ラベルは、この欄の名前（投票者・投票先）にも置ける（投票中のCO）。
@@ -70,6 +73,17 @@ export function VoteBoard({
   const [drag, setDrag] = useState<{ voterId: PlayerId; x0: number; y0: number; x: number; y: number } | null>(null)
   const [hoverTarget, setHoverTarget] = useState<PlayerId | null>(null)
   const draggingRef = useRef(false)
+  // 2回タップで投票するとき、1回目のタップで選んだ投票者。
+  const tapInput = useUiStore((s) => s.quickInputMode) === 'tap'
+  const [pickedVoter, setPickedVoter] = useState<{ roundId: string; voterId: PlayerId } | null>(null)
+  useEffect(() => {
+    if (!pickedVoter) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPickedVoter(null)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [pickedVoter])
   // クイックCOのメニュー（名前を押した位置に出す）。
   const [flick, setFlick] = useState<{ playerId: PlayerId; x: number; y: number } | null>(null)
   const closeFlick = useCallback(() => setFlick(null), [])
@@ -91,6 +105,9 @@ export function VoteBoard({
   // このラウンドで何番目に投票したか（投票し直した人は最後に数える）。
   const voteRank = new Map([...round.votes].sort((a, b) => a.order - b.order).map((v, i) => [v.voterId, i + 1]))
   const editable = !round.resolved
+  // 選んだ投票者。ラウンドが変わった・確定した・設定を変えたときは、選んでいないことにする。
+  const tapVoter =
+    tapInput && editable && pickedVoter?.roundId === round.id && voterIds.includes(pickedVoter.voterId) ? pickedVoter.voterId : null
   // 中央の投票画面の役職ラベル（投票中のCO）を、この欄にも置けるようにするための目印。
   const zoneAttr = `data-votezone-${round.id}`
 
@@ -99,6 +116,13 @@ export function VoteBoard({
     const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('[data-votetarget]') as HTMLElement | null
     const id = el?.dataset.votetarget ?? null
     return id && id !== voterId ? id : null
+  }
+
+  // 2回目のタップ：選んだ投票者の票を、タップした行の人に入れる。投票先にできない行では何もしない（選んだまま）。
+  function castByTap(targetId: PlayerId) {
+    if (!tapVoter || targetId === tapVoter || !isTarget(targetId)) return
+    if (voteOf(tapVoter)?.targetId !== targetId) castVote(round.id, { voterId: tapVoter, targetId })
+    setPickedVoter(null)
   }
 
   function startDrag(e: React.PointerEvent<HTMLButtonElement>, voterId: PlayerId) {
@@ -312,11 +336,12 @@ export function VoteBoard({
     if (!canSpeakDuringVote(game, p.id) && !activeCo && !suggestable) return {}
     return {
       className: 'dt-player-name dt-quickco',
-      title: `${p.displayName}${activeCo ? `（CO中）` : ''}　クイックCO：押したまま、COする役職の方向へずらして離す`,
+      title: `${p.displayName}${activeCo ? `（CO中）` : ''}　クイックCO：${tapInput ? 'タップして、COする役職をタップ' : '押したまま、COする役職の方向へずらして離す'}`,
       style: activeCo ? { ['--co-color' as string]: ROLE_COLORS[activeCo.claimedRole] } : undefined,
       'data-co': activeCo ? 'on' : undefined,
+      onClick: tapInput ? (e: React.MouseEvent) => setFlick({ playerId: p.id, x: e.clientX, y: e.clientY }) : undefined,
       onPointerDown: (e: React.PointerEvent) => {
-        if (e.button !== 0) return
+        if (tapInput || e.button !== 0) return
         e.preventDefault()
         e.stopPropagation()
         // スマートフォンでは少し押したままにしてからメニューを出す（すぐ動かしたらスクロール）。
@@ -340,7 +365,8 @@ export function VoteBoard({
           const votedTarget = vote ? nameOf(vote.targetId) : undefined
           const target = isTarget(p.id)
           const votesFor = round.votes.filter((v) => v.targetId === p.id).sort((a, b) => a.order - b.order)
-          const dragging = drag?.voterId === p.id
+          const dragging = drag?.voterId === p.id || tapVoter === p.id
+          const tapTarget = tapVoter !== null && target && tapVoter !== p.id
           const dots = judgeDots(p)
           const judgeOk = judge ? canJudge(judge.kind, judge.speakerId, p.id) : false
           // 処刑された人の遺言中は、右の投票先の名前を薄暗くせずに残し、遺言のCO（クイックCO）に使う。
@@ -351,7 +377,19 @@ export function VoteBoard({
               key={p.id}
               // 結果の開示の丸は、この行（左右どちらの名簿でも）に置く。
               data-judgedrop={p.id}
-              className={`dt-vote-row${hoverJudge === p.id ? ' dt-judge-hover' : ''}${judge && !judgeOk ? ' dt-judge-off' : ''}`}
+              className={`dt-vote-row${hoverJudge === p.id ? ' dt-judge-hover' : ''}${judge && !judgeOk ? ' dt-judge-off' : ''}${
+                tapTarget ? ' dt-tap-target' : ''
+              }`}
+              // 投票先を選んでいる間は、行のどこをタップしても投票先の指定にする（名前のクイックCO・結果の丸・票の取り消しは動かさない）。
+              // 「投票」ボタンだけは、投票する人の選び直し・取りやめに使う。
+              onPointerDownCapture={(e) => {
+                if (tapVoter && !(e.target as HTMLElement).closest('.dt-vote-btn')) e.stopPropagation()
+              }}
+              onClickCapture={(e) => {
+                if (!tapVoter || (e.target as HTMLElement).closest('.dt-vote-btn')) return
+                e.stopPropagation()
+                castByTap(p.id)
+              }}
             >
               {/* 左：投票する人（死亡者は左側だけ薄暗くする） */}
               <div
@@ -398,13 +436,21 @@ export function VoteBoard({
                     className={`dt-vote-btn${vote ? ' voted' : ''}${dragging ? ' dragging' : ''}`}
                     disabled={!editable}
                     title={
-                      vote
-                        ? `${votedTarget?.displayName ?? ''} に投票済み（ドラッグで投票先を変える）`
-                        : '右の名簿の投票先へドラッグして投票'
+                      tapVoter === p.id
+                        ? '投票先の行をタップして投票（もう一度押すと取りやめ）'
+                        : vote
+                          ? `${votedTarget?.displayName ?? ''} に投票済み（${tapInput ? 'タップ' : 'ドラッグ'}で投票先を変える）`
+                          : tapInput
+                            ? 'タップしてから、投票先の行をタップして投票'
+                            : '右の名簿の投票先へドラッグして投票'
                     }
-                    onPointerDown={(e) => startDrag(e, p.id)}
+                    aria-pressed={tapInput ? tapVoter === p.id : undefined}
+                    onPointerDown={tapInput ? undefined : (e) => startDrag(e, p.id)}
+                    onClick={
+                      tapInput ? () => setPickedVoter(tapVoter === p.id ? null : { roundId: round.id, voterId: p.id }) : undefined
+                    }
                   >
-                    {vote ? '済' : '投票'}
+                    {tapVoter === p.id ? '選択' : vote ? '済' : '投票'}
                   </button>
                 )}
               </div>
@@ -423,7 +469,7 @@ export function VoteBoard({
                   <span
                     {...quickCoProps(p)}
                     className={`${quickCoProps(p).className ?? 'dt-player-name'} dt-target-name${lastWords ? ' dt-lastwords-name' : ''}`}
-                    title={lastWords ? `${p.displayName}（遺言中：押したままにすると遺言のCOを記録）` : quickCoProps(p).title}
+                    title={lastWords ? `${p.displayName}（遺言中：${tapInput ? 'タップ' : '押したままに'}すると遺言のCOを記録）` : quickCoProps(p).title}
                   >
                     {/* スマートフォンでは名前を省き（同じ行の左に出ている）、遺言中の人だけ「遺言」と出す。 */}
                     <span className="dt-target-name-text">
@@ -514,9 +560,11 @@ export function VoteBoard({
       <p className="dt-vote-foot">
         {round.resolved
           ? 'この投票は確定済みです。'
-          : unvotedCount > 0
-            ? `未投票 ${unvotedCount}人　「投票」を右の名簿の投票先へドラッグ。投票者の名前を押すと取り消し。`
-            : '全員の投票が済みました。中央の「この結果で確定」で確定します。'}
+          : tapVoter
+            ? `${nameOf(tapVoter)?.displayName ?? ''} の投票先の行をタップ。「選択」をもう一度押すと取りやめ。`
+            : unvotedCount > 0
+              ? `未投票 ${unvotedCount}人　${tapInput ? '「投票」をタップしてから、投票先の行をタップ' : '「投票」を右の名簿の投票先へドラッグ'}。${isCompact ? '' : '投票者の名前を押すと取り消し。'}`
+              : '全員の投票が済みました。中央の「この結果で確定」で確定します。'}
       </p>
       {votersPop &&
         (() => {

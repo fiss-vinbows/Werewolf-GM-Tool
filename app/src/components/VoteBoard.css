@@ -156,6 +156,16 @@
   outline: 2px solid #e0c040;
 }
 
+/* 2回タップで投票するとき：投票する人を選んだら、投票先にできる行を示す。 */
+.dt-vote-row.dt-tap-target {
+  cursor: pointer;
+}
+
+.dt-vote-row.dt-tap-target .dt-vote-target {
+  border-style: dashed;
+  border-color: #e0c040;
+}
+
 .dt-vote-btn:disabled {
   cursor: default;
 }
