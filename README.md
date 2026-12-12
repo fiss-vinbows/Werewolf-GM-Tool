@@ -6,7 +6,7 @@ CO・投票・夜の行動・勝敗を記録し、AIプレイヤー1人を参加
 
 - バージョン：1.2.3
 - ホームページ：https://fiss-vinbows.jp/werewolf-game/
-- アプリ：[https://fiss-vinbows.jp/wp-content/werewolf/](https://fiss-vinbows.jp/werewolf-gm-tool/)
+- アプリ：https://fiss-vinbows.jp/werewolf-gm-tool/
 - ライセンス：MIT License（[LICENSE](LICENSE)）
 
 ## 主な機能
